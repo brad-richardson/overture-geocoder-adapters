@@ -50,13 +50,14 @@ For Pelias, set `PROJECT`, `PORT`, `LOAD` and `ES_HEAP=4g` in the same way.
 ## How it works
 
 1. **Validate.** Each source is checked against the Overture columns we need. Missing optional
-   columns are fine. Schema errors stop the build before any import starts.
+   columns are fine. Schema errors stop the build before any import starts. The column types are
+   generated from [Overture's published models](https://pypi.org/project/overture-schema/).
 2. **`sql/profile.sql`** turns the inputs into plain geocoding records. It knows nothing about
    Nominatim, so other geocoders can reuse it.
 3. **`sql/nominatim.sql`** maps those records to Nominatim's input table. `docker/` then prepares
    the database and runs `nominatim import --continue load-data`.
-4. **`sql/hierarchy.sql`** and **`sql/pelias.sql`** work out which divisions contain each record,
-   then write a file for the standard CSV importer and one to build Placeholder, the Pelias service
+4. **`sql/hierarchy.sql`** and **`sql/pelias.sql`** work out which divisions contain each record
+   (divisions themselves use the hierarchy Overture publishes), then write a file for the standard CSV importer and one to build Placeholder, the Pelias service
    that resolves town names.
 
 Sources can be GeoParquet paths or any DuckDB `query`. `setup` statements can attach a database
@@ -89,7 +90,18 @@ Netherlands times are from a 20-core, 62 GB machine that was running both import
 once, so treat them as rough upper bounds. Pelias has fewer records because it stores one per
 street, not one per road segment.
 
-See [docs/findings.md](docs/findings.md) for limitations and what upstream support would fix.
+See [docs/findings.md](docs/findings.md) for limitations and what upstream support would fix, and
+[ROADMAP.md](ROADMAP.md) for what comes next.
+
+## Updating to a new Overture schema
+
+```bash
+uv lock --upgrade-package overture-schema && uv sync
+uv run python tools/generate_types.py                    # then review the diff
+uv run pytest
+```
+
+Only columns listed in `columns.py` are generated, so a diff means something we read has changed.
 
 ## License
 

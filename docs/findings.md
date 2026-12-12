@@ -42,6 +42,8 @@ while "2 Acme Campusweg, Schaan" works.
 - The addresses and transportation themes disagree on some street names ("Allmeindstrasse" vs
   "Almeindstrasse"), and some address streets have no road nearby. In Liechtenstein, 287 of 12,966
   addresses had no road with a matching name within about 1 km. `profile.sql` flags these.
+- A division's point can fall outside every land polygon (Zeeland and six Dutch coastal counties), and
+  many hamlets have only a point. The published `hierarchies` column connects both to their parents.
 - Municipalities can be `region` divisions, so admin levels need per-country settings.
 
 ## Not handled yet
@@ -53,5 +55,5 @@ while "2 Acme Campusweg, Schaan" works.
 - Duplicates across sources with different ids are kept.
 - Base theme features (land, water, infrastructure) are not loaded.
 - Updates: each change is a full re-import.
-- Scale: the Netherlands is the largest area run. A planet would not fit on the test machine.
+- Scale: the Netherlands is the largest area run. A planet has not been tried.
 - Countries whose addresses are sparse or use blocks instead of streets have not been tried.
