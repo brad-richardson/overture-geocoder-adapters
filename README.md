@@ -1,4 +1,6 @@
-# overture-nominatim (prototype)
+# overture-geocoder-adapters
+
+> **Prototype.** Not a service, and not an official Overture Maps Foundation project.
 
 Load data that follows the [Overture schema](https://docs.overturemaps.org/schema/) into an
 **unmodified** [Nominatim](https://nominatim.org) or [Pelias](https://pelias.io): Overture's own
@@ -9,11 +11,12 @@ The project maintains an open adapter. It does not run a geocoder or serve anyon
 
 ## Try it
 
-Needs Docker and [uv](https://docs.astral.sh/uv/). Put Overture extracts in `data/`, then:
+Needs Docker and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-duckdb < examples/make_acme.sql                          # made-up customer data
-uv run overture-nominatim build examples/liechtenstein.toml
+uv run python examples/fetch.py LI                       # public Overture data, a few MB
+uv run python examples/make_acme.py                      # made-up customer data
+uv run overture-geocoder-adapters build examples/liechtenstein.toml
 docker compose up -d                                     # stock mediagis/nominatim:5.3.3
 curl 'http://127.0.0.1:8180/search?q=Acme+Testladen&format=jsonv2&extratags=1'
 ```
@@ -26,7 +29,7 @@ After changing inputs, run `docker compose down -v` before `up` to import again.
 ### Pelias
 
 ```bash
-uv run overture-nominatim build examples/liechtenstein.toml --target pelias
+uv run overture-geocoder-adapters build examples/liechtenstein.toml --target pelias
 docker compose -f compose.pelias.yml up -d               # stock Pelias images
 curl 'http://127.0.0.1:4180/v1/search?text=Acme+Testladen+Schaan'
 ```
@@ -38,7 +41,7 @@ libpostal, placeholder and api containers instead.
 
 ```bash
 uv run python examples/fetch.py NL                       # about 1 GB
-uv run overture-nominatim build examples/netherlands.toml --out build-nl
+uv run overture-geocoder-adapters build examples/netherlands.toml --out build-nl
 LOAD=./build-nl THREADS=10 PG_SHARED=4GB PG_MAINTENANCE=4GB PG_CACHE=16GB docker compose -p nominatim-nl up -d
 ```
 
@@ -87,3 +90,9 @@ once, so treat them as rough upper bounds. Pelias has fewer records because it s
 street, not one per road segment.
 
 See [docs/findings.md](docs/findings.md) for limitations and what upstream support would fix.
+
+## License
+
+The code is [MIT](LICENSE). `docker/bootstrap.py` runs inside the Nominatim container and calls
+Nominatim's own Python code, which is GPL-3.0-or-later. The data keeps its own licenses: see
+[Overture's attribution page](https://docs.overturemaps.org/attribution/).

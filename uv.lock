@@ -43,7 +43,7 @@ wheels = [
 ]
 
 [[package]]
-name = "overture-nominatim"
+name = "overture-geocoder-adapters"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [

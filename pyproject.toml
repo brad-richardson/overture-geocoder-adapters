@@ -1,12 +1,15 @@
 [project]
-name = "overture-nominatim"
+name = "overture-geocoder-adapters"
 version = "0.0.1"
-description = "Load data that follows the Overture schema into an unmodified Nominatim"
+description = "Load data that follows the Overture schema into unmodified open geocoders (Nominatim, Pelias)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["duckdb>=1.4"]
 
 [project.scripts]
-overture-nominatim = "overture_nominatim.cli:main"
+overture-geocoder-adapters = "overture_geocoder_adapters.cli:main"
 
 [dependency-groups]
 dev = ["pytest", "ruff"]

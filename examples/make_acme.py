@@ -1,5 +1,11 @@
--- A made-up customer dataset in the Overture schema, with the customer's own ids.
--- It deliberately has few columns: everything optional is left out.
+"""Write a made-up customer dataset in the Overture schema, with the customer's own ids.
+
+It deliberately has few columns: everything optional is left out.
+"""
+
+import duckdb
+
+duckdb.sql("""
 INSTALL spatial; LOAD spatial;
 COPY (SELECT * FROM (VALUES
     ('acme-store-0001', {'primary': 'Acme Testladen Schaan'}, 'hardware_home_and_garden_store', ST_Point(9.5090, 47.1655)),
@@ -11,3 +17,4 @@ COPY (SELECT * FROM (VALUES
 ) t(id, number, street, country, geometry)) TO 'data/acme_address.parquet';
 COPY (SELECT 'acme-road-1' AS id, {'primary': 'Acme Campusweg'} AS names, 'service' AS class,
     ST_GeomFromText('LINESTRING(9.5043 47.1701, 9.5052 47.1708)') AS geometry) TO 'data/acme_segment.parquet';
+""")

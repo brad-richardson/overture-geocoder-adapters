@@ -6,7 +6,7 @@ from .loader import TARGETS, SchemaError, build
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="overture-nominatim")
+    parser = argparse.ArgumentParser(prog="overture-geocoder-adapters")
     sub = parser.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("build", help="validate sources and write load files")
     p.add_argument("config", type=Path)

@@ -4,7 +4,7 @@ import json
 import duckdb
 import pytest
 
-from overture_nominatim.loader import SchemaError, build, nominatim_id
+from overture_geocoder_adapters.loader import SchemaError, build, nominatim_id
 
 
 @pytest.fixture

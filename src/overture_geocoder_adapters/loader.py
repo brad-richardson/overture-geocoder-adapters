@@ -47,7 +47,7 @@ def _hash_sql(expr: str) -> str:
 
 
 def _sql(name: str) -> str:
-    return files("overture_nominatim.sql").joinpath(name).read_text()
+    return files("overture_geocoder_adapters.sql").joinpath(name).read_text()
 
 
 def _quote(value: str) -> str:
@@ -271,7 +271,7 @@ def _write_pelias(con, config: dict, out: Path) -> dict:
     targets = con.execute(
         "SELECT source, list(DISTINCT layer ORDER BY layer) FROM pelias_rows GROUP BY 1 ORDER BY 1"
     ).fetchall()
-    settings = json.loads(files("overture_nominatim").joinpath("pelias.json").read_text())
+    settings = json.loads(files("overture_geocoder_adapters").joinpath("pelias.json").read_text())
     settings["api"]["targets"] = {"layers_by_source": dict(targets)}
     (out / "pelias.json").write_text(json.dumps(settings, indent=2) + "\n")
     orphans = con.execute(
