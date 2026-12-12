@@ -123,3 +123,33 @@ def test_pelias_hierarchy_comes_from_divisions(tmp_path, con):
     assert parents(by_id["c"]) == {}
     extract = [json.loads(x) for x in (tmp_path / "out" / "wof.extract").read_text().splitlines()]
     assert {str(x["wof:id"]) for x in extract} == {by_id[k]["id"] for k in "crv"}
+
+
+def test_pelias_learns_town_names_missing_from_divisions(tmp_path, con):
+    box = "ST_GeomFromText('POLYGON((9 47, 10 47, 10 48, 9 48, 9 47))')"
+    write(
+        con,
+        tmp_path / "d.parquet",
+        """SELECT 'v' AS id, 'locality' AS subtype,
+        {'primary': 'Gamprin'} AS names, 'LI' AS country, ST_Point(9.5, 47.1) AS geometry""",
+    )
+    write(
+        con,
+        tmp_path / "da.parquet",
+        f"""SELECT 'va' AS id, 'v' AS division_id, 'locality' AS subtype,
+        {{'primary': 'Gamprin'}} AS names, {box} AS geometry""",
+    )
+    # "Elsewhere" lies half outside the locality, so it is not a name for it.
+    write(
+        con,
+        tmp_path / "a.parquet",
+        """SELECT * FROM (VALUES
+        ('a1', 'Gamprin-Bendern', ST_Point(9.5, 47.1)), ('a2', 'Elsewhere', ST_Point(9.5, 47.1)),
+        ('a3', 'Elsewhere', ST_Point(11, 47.1))) t(id, postal_city, geometry),
+        (SELECT '1' AS number, 'Weg' AS street, 'LI' AS country)""",
+    )
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet"),
+                 ("m", "address", "a.parquet"))  # fmt: skip
+    build(cfg, tmp_path / "out", "pelias")
+    (row,) = (tmp_path / "out" / "wof.extract").read_text().splitlines()
+    assert sorted(json.loads(row)["name:und_x_variant"]) == ["Gamprin", "Gamprin-Bendern"]

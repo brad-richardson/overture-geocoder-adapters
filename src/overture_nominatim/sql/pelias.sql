@@ -96,10 +96,29 @@ venue AS (
 )
 FROM division UNION ALL FROM street UNION ALL FROM address UNION ALL FROM venue;
 
+-- Addresses sometimes use a town name that no division has ("Gamprin-Bendern" for
+-- "Gamprin"). If nearly all of them lie in one locality, it is another name for it.
+CREATE OR REPLACE TABLE town_alias AS
+WITH unknown AS (
+    SELECT a.city, a.country, c.parents['locality'][1].id AS division_id, count(*) AS n
+    FROM geo_address a
+    LEFT JOIN record_key k ON k.feature_type = 'address' AND k.id = a.id
+    LEFT JOIN contained c USING (divisions)
+    WHERE a.city IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM geo_division d
+        WHERE d.country IS NOT DISTINCT FROM a.country AND lower(d.names['name']) = lower(a.city))
+    GROUP BY ALL
+),
+best AS (
+    SELECT *, sum(n) OVER (PARTITION BY city, country) AS total FROM unknown
+)
+SELECT division_id, list(city ORDER BY city) AS names
+FROM best WHERE division_id IS NOT NULL AND n >= 0.9 * total GROUP BY ALL;
+
 -- Placeholder's build input: one Who's On First-style JSON object per line.
 CREATE OR REPLACE VIEW placeholder_rows AS
 SELECT to_json({
-    'wof:id': int_id('division/' || d.id), 'wof:name': names['name'], 'wof:placetype': l.layer,
+    'wof:id': int_id('division/' || d.id), 'wof:name': d.names['name'], 'wof:placetype': l.layer,
     'wof:country': upper(country), 'iso:country': upper(country),
     'ne:iso_a2': CASE WHEN l.layer = 'country' THEN upper(country) END,
     'wof:country_alpha3': CASE WHEN l.layer = 'country' THEN upper(country) END,
@@ -107,10 +126,12 @@ SELECT to_json({
     'geom:latitude': ST_Y(label_point), 'geom:longitude': ST_X(label_point),
     'geom:area': ST_Area(geometry),
     'geom:bbox': concat_ws(',', ST_XMin(geometry), ST_YMin(geometry), ST_XMax(geometry), ST_YMax(geometry)),
-    'name:und_x_variant': list_distinct(string_split(array_to_string(map_values(names), ';'), ';')),
+    'name:und_x_variant': list_distinct(list_concat(
+        string_split(array_to_string(map_values(d.names), ';'), ';'), coalesce(ta.names, []))),
     'wof:hierarchy': [map_from_entries(list_transform(map_entries(coalesce(p.parents, MAP {})),
         lambda e: {'k': e.key || '_id', 'v': e.value[1].id::BIGINT}))]
 }) AS line
 FROM geo_division d JOIN division_layer l USING (id)
 LEFT JOIN record_key k ON k.feature_type = 'division' AND k.id = d.id
-LEFT JOIN contained p USING (divisions);
+LEFT JOIN contained p USING (divisions)
+LEFT JOIN town_alias ta ON ta.division_id = int_id('division/' || d.id)::VARCHAR;
