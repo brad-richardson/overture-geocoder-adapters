@@ -6,6 +6,8 @@ min_confidence = 0.3
 # Liechtenstein's municipalities are `region` divisions in Overture.
 [admin_levels.LI]
 region = 8
+[pelias.layers.LI]
+region = "locality"
 
 [[source]]
 name = "overture"

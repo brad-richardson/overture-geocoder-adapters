@@ -39,7 +39,8 @@ SELECT coalesce(d.id, a.division_id) AS id,
        lower(coalesce(d.country, a.country)) AS country,
        d.wikidata, d.population,
        a.id IS NOT NULL AS is_area,
-       coalesce(a.geometry, d.geometry) AS geometry
+       coalesce(a.geometry, d.geometry) AS geometry,
+       coalesce(d.geometry, ST_PointOnSurface(a.geometry)) AS label_point
 FROM in_division d FULL OUTER JOIN area a ON a.division_id = d.id
 WHERE coalesce(d.names."primary", a.names."primary") IS NOT NULL;
 

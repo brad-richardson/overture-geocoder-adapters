@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 import tomllib
 from importlib.resources import files
 from pathlib import Path
@@ -16,6 +18,14 @@ DEFAULT_LEVELS = {
     "country": 2, "dependency": 2, "macroregion": 3, "region": 4, "macrocounty": 5,
     "county": 6, "localadmin": 7, "locality": 8, "borough": 9, "macrohood": 9,
     "neighborhood": 10, "microhood": 11,
+}  # fmt: skip
+
+# Overture subtype -> Pelias layer. They share an ancestor in Who's On First.
+DEFAULT_LAYERS = {
+    "country": "country", "dependency": "dependency", "macroregion": "macroregion",
+    "region": "region", "macrocounty": "macrocounty", "county": "county",
+    "localadmin": "localadmin", "locality": "locality", "borough": "borough",
+    "macrohood": "neighbourhood", "neighborhood": "neighbourhood", "microhood": "neighbourhood",
 }  # fmt: skip
 
 
@@ -128,8 +138,8 @@ def _assign_ids(con) -> int:
     raise RuntimeError("could not resolve id collisions")
 
 
-def build(config_path: Path, out: Path) -> dict:
-    """Validate sources and write place.csv plus the id map. Returns a summary."""
+def build(config_path: Path, out: Path, target: str = "nominatim") -> dict:
+    """Validate sources and write load files for `target`. Returns a summary."""
     config = tomllib.loads(config_path.read_text())
     sources = config.get("source", [])
     unknown = {s.get("type") for s in sources} - TYPES.keys()
@@ -152,20 +162,37 @@ def build(config_path: Path, out: Path) -> dict:
     if errors:
         raise SchemaError("input does not match the Overture schema:\n  - " + "\n  - ".join(errors))
 
-    levels = {"*": DEFAULT_LEVELS, **config.get("admin_levels", {})}
-    con.execute("CREATE TABLE admin_level (country VARCHAR, subtype VARCHAR, level INT)")
-    con.executemany(
-        "INSERT INTO admin_level VALUES (?, ?, ?)",
-        [(c.lower(), s, lvl) for c, m in levels.items() for s, lvl in m.items()],
-    )
     con.execute(
         f"SET VARIABLE min_confidence = {float(config.get('places', {}).get('min_confidence', 0))}"
     )
     con.execute(_sql("profile.sql"))
+    out.mkdir(parents=True, exist_ok=True)
+    return TARGETS[target](con, config, out)
+
+
+def _per_country(con, table: str, column: str, default: dict, overrides: dict) -> None:
+    con.execute(f"CREATE TABLE {table} (country VARCHAR, subtype VARCHAR, {column} VARCHAR)")
+    con.executemany(
+        f"INSERT INTO {table} VALUES (?, ?, ?)",
+        [
+            (c.lower(), s, str(v))
+            for c, m in {"*": default, **overrides}.items()
+            for s, v in m.items()
+        ],
+    )
+
+
+def _summary(con, table: str) -> list:
+    return con.execute(
+        f"SELECT source, feature_type, count(*) FROM {table} GROUP BY ALL ORDER BY ALL"
+    ).fetchall()
+
+
+def _write_nominatim(con, config: dict, out: Path) -> dict:
+    _per_country(con, "admin_level", "level", DEFAULT_LEVELS, config.get("admin_levels", {}))
+    con.execute("ALTER TABLE admin_level ALTER level TYPE INT")
     con.execute(_sql("nominatim.sql"))
     rehashed = _assign_ids(con)
-
-    out.mkdir(parents=True, exist_ok=True)
     con.execute(
         f"""COPY (
             SELECT osm_type, osm_id, class, type, to_json(name) AS name, admin_level,
@@ -183,7 +210,52 @@ def build(config_path: Path, out: Path) -> dict:
                   FROM nominatim_raw JOIN ids USING (osm_type, key))
             TO {_quote(str(out / "id_map.parquet"))}"""
     )
-    rows = con.execute(
-        "SELECT source, feature_type, count(*) FROM nominatim_raw GROUP BY ALL ORDER BY ALL"
+    return {"rows": _summary(con, "nominatim_raw"), "id collisions resolved": rehashed}
+
+
+def _write_pelias(con, config: dict, out: Path) -> dict:
+    options = config.get("pelias", {})
+    layers = options.get("layers", {})
+    _per_country(con, "pelias_layer", "layer", DEFAULT_LAYERS, layers)
+    con.execute(f"CREATE MACRO int_id(key) AS {_hash_sql('key')}")
+    con.execute(_sql("hierarchy.sql"))
+    con.execute(_sql("pelias.sql"))
+    languages = [x.lower() for x in options.get("languages", ["en", "de", "fr", "it"])]
+    if bad := [x for x in languages if not re.fullmatch("[a-z]{2}", x)]:
+        raise SchemaError(f"pelias.languages must be two-letter codes: {bad}")
+    names = ", ".join(f"names['name:{x}'] AS name_{x}" for x in languages)
+    con.execute(
+        f"""COPY (
+            SELECT source, layer,
+                   CASE feature_type WHEN 'division' THEN int_id('division/' || id)::VARCHAR ELSE id END AS id,
+                   names['name'] AS name,
+                   to_json(aliases(names)[2:]) AS name_json, {names},
+                   ST_Y(point) AS lat, ST_X(point) AS lon, housenumber, street, postcode,
+                   category, popularity, to_json(parents) AS parent_json,
+                   to_json({{'id': pelias_rows.id, 'type': feature_type}}) AS addendum_json_overture
+            FROM pelias_rows LEFT JOIN parents USING (feature_type, id)
+        ) TO {_quote(str(out / "pelias.csv"))} (HEADER)"""
+    )
+    con.execute(
+        f"""COPY placeholder_rows TO {_quote(str(out / "wof.extract"))}
+            (FORMAT csv, HEADER false, QUOTE '', ESCAPE '', DELIMITER '\x01')"""
+    )
+    clashes = con.execute(
+        "SELECT count(*) - count(DISTINCT int_id('division/' || id)) FROM geo_division"
+    ).fetchone()[0]
+    if clashes:
+        raise RuntimeError(f"{clashes} division id collision(s)")
+    # The API rejects sources and layers that are not declared in pelias.json.
+    targets = con.execute(
+        "SELECT source, list(DISTINCT layer ORDER BY layer) FROM pelias_rows GROUP BY 1 ORDER BY 1"
     ).fetchall()
-    return {"rows": rows, "rehashed": rehashed}
+    settings = json.loads(files("overture_nominatim").joinpath("pelias.json").read_text())
+    settings["api"]["targets"] = {"layers_by_source": dict(targets)}
+    (out / "pelias.json").write_text(json.dumps(settings, indent=2) + "\n")
+    orphans = con.execute(
+        "SELECT count(*) FROM pelias_rows ANTI JOIN parents USING (feature_type, id)"
+    ).fetchone()[0]
+    return {"rows": _summary(con, "pelias_rows"), "records with no parent": orphans}
+
+
+TARGETS = {"nominatim": _write_nominatim, "pelias": _write_pelias}

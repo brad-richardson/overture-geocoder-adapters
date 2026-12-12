@@ -86,3 +86,40 @@ def test_address_without_matching_road_keeps_its_street_name(tmp_path, con):
     out = rows(tmp_path / "out")
     assert json.loads(out["hit"]["address"])["street"] == "St. Georg-Strasse"
     assert json.loads(out["miss"]["address"])["place"] == "Elsewhere"
+
+
+def test_pelias_hierarchy_comes_from_divisions(tmp_path, con):
+    box = "ST_GeomFromText('POLYGON((9 47, 10 47, 10 48, 9 48, 9 47))')"
+    write(con, tmp_path / "d.parquet", f"""SELECT * FROM (VALUES
+        ('c', 'country', {{'primary': 'Land'}}, 'LI', ST_Point(9.5, 47.1)),
+        ('r', 'region', {{'primary': 'Region'}}, 'LI', ST_Point(9.5, 47.1)),
+        ('v', 'locality', {{'primary': 'Dorf'}}, 'LI', ST_Point(9.51, 47.1)))
+        t(id, subtype, names, country, geometry)""")  # fmt: skip
+    write(
+        con,
+        tmp_path / "da.parquet",
+        f"""SELECT id || '-area' AS id, id AS division_id, subtype,
+        names, {box} AS geometry FROM '{tmp_path / "d.parquet"}' WHERE subtype <> 'locality'""",
+    )
+    write(
+        con,
+        tmp_path / "a.parquet",
+        """SELECT 'my-addr' AS id, '1' AS number, 'Weg' AS street,
+        'Dorf' AS postal_city, 'LI' AS country, ST_Point(9.5, 47.1) AS geometry""",
+    )
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet"),
+                 ("m", "address", "a.parquet"))  # fmt: skip
+    build(cfg, tmp_path / "out", "pelias")
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        by_id = {json.loads(r["addendum_json_overture"])["id"]: r for r in csv.DictReader(f)}
+
+    def parents(row):
+        return {k: v[0]["name"] for k, v in json.loads(row["parent_json"] or "{}").items()}
+
+    assert by_id["my-addr"]["id"] == "my-addr"
+    # Dorf has no polygon; it is found through the address's own town name.
+    assert parents(by_id["my-addr"]) == {"country": "Land", "region": "Region", "locality": "Dorf"}
+    assert parents(by_id["r"]) == {"country": "Land"}
+    assert parents(by_id["c"]) == {}
+    extract = [json.loads(x) for x in (tmp_path / "out" / "wof.extract").read_text().splitlines()]
+    assert {str(x["wof:id"]) for x in extract} == {by_id[k]["id"] for k in "crv"}
