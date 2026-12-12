@@ -67,18 +67,18 @@ replace earlier ones with the same id.
 
 | | Liechtenstein | Netherlands |
 |---|---|---|
-| **Nominatim** records | 27,118 | 12,544,115 |
+| **Nominatim** records | 18,388 | 12,544,115 |
 | Transform | 1 s | 32 s, 9.1 GB peak memory |
-| Import | 16 s | 58 min |
-| Database | 136 MB | 23 GB |
+| Import | 13 s | 58 min |
+| Database | 112 MB | 23 GB |
 | Right address first, of 1,000 | 998 | 1,000 (995 with postcode) |
-| Search time, median / p95 | 26 / 69 ms | 22 / 62 ms |
-| **Pelias** records | 21,922 | 11,514,847 |
+| Search time, median / p95 | 18 / 39 ms | 22 / 62 ms |
+| **Pelias** records | 16,346 | 11,514,847 |
 | Transform | 2 s | 101 s, 11.6 GB peak memory |
-| Import | 2 s | 14 min |
-| Index | 7.5 MB | 3.8 GB |
+| Import | 1 s | 14 min |
+| Index | 5.5 MB | 3.8 GB |
 | Right address first, of 1,000 | 997 | 1,000 (1,000 with postcode) |
-| Search time, median / p95 | 9 / 20 ms | 10 / 17 ms |
+| Search time, median / p95 | 6 / 11 ms | 10 / 17 ms |
 
 `tests/known_item.py` looks up loaded addresses by their own text. This shows the adapter is
 faithful; it is **not** an accuracy benchmark, because real queries have typos and missing parts.
