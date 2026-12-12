@@ -1,0 +1,19 @@
+[project]
+name = "overture-nominatim"
+version = "0.0.1"
+description = "Load data that follows the Overture schema into an unmodified Nominatim"
+requires-python = ">=3.11"
+dependencies = ["duckdb>=1.4"]
+
+[project.scripts]
+overture-nominatim = "overture_nominatim.cli:main"
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100

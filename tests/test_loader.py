@@ -1,0 +1,88 @@
+import csv
+import json
+
+import duckdb
+import pytest
+
+from overture_nominatim.loader import SchemaError, build, nominatim_id
+
+
+@pytest.fixture
+def con():
+    c = duckdb.connect()
+    c.execute("INSTALL spatial; LOAD spatial")
+    return c
+
+
+def write(con, path, query):
+    con.execute(f"COPY ({query}) TO '{path}' (FORMAT parquet)")
+
+
+def config(tmp_path, *sources):
+    text = "".join(f'[[source]]\nname = "{n}"\ntype = "{t}"\npath = "{f}"\n' for n, t, f in sources)
+    path = tmp_path / "config.toml"
+    path.write_text(text)
+    return path
+
+
+def rows(out):
+    with open(out / "place.csv", newline="") as f:
+        return {json.loads(r["extratags"])["overture:id"]: r for r in csv.DictReader(f)}
+
+
+PLACE = "SELECT '{id}' AS id, {{'primary': '{name}'}} AS names, ST_Point(9.5, 47.1) AS geometry"
+
+
+def test_single_type_with_only_required_columns(tmp_path, con):
+    write(con, tmp_path / "p.parquet", PLACE.format(id="shop/ä 1", name="Shop"))
+    build(config(tmp_path, ("mine", "place", "p.parquet")), tmp_path / "out")
+    row = rows(tmp_path / "out")["shop/ä 1"]
+    assert json.loads(row["name"]) == {"name": "Shop"}
+    assert int(row["osm_id"]) == nominatim_id("place", "shop/ä 1") < 2**53
+
+
+def test_later_source_replaces_same_id(tmp_path, con):
+    write(con, tmp_path / "a.parquet", PLACE.format(id="x", name="Old"))
+    write(con, tmp_path / "b.parquet", PLACE.format(id="x", name="New"))
+    cfg = config(tmp_path, ("base", "place", "a.parquet"), ("mine", "place", "b.parquet"))
+    build(cfg, tmp_path / "out")
+    (row,) = rows(tmp_path / "out").values()
+    assert json.loads(row["name"])["name"] == "New"
+    assert json.loads(row["extratags"])["overture:source"] == "mine"
+
+
+@pytest.mark.parametrize(
+    "query, message",
+    [
+        ("SELECT 'x' AS id, ST_Point(0, 0) AS geometry", "missing required column(s): names"),
+        ("SELECT 'x' AS id, 'Shop' AS names, ST_Point(0, 0) AS geometry", "does not match"),
+        (PLACE.format(id="x", name="A") + " FROM range(2)", "1 duplicate id(s)"),
+        (PLACE.format(id="x", name="A")
+         + " UNION ALL SELECT 'y', {'primary': 'B'}, NULL::GEOMETRY",
+         "1 row(s) without an id or geometry"),
+    ],
+)  # fmt: skip
+def test_bad_input_fails_before_import(tmp_path, con, query, message):
+    write(con, tmp_path / "p.parquet", query)
+    with pytest.raises(SchemaError) as err:
+        build(config(tmp_path, ("mine", "place", "p.parquet")), tmp_path / "out")
+    assert message in str(err.value) and "mine/place" in str(err.value)
+    assert not (tmp_path / "out").exists()
+
+
+def test_address_without_matching_road_keeps_its_street_name(tmp_path, con):
+    write(con, tmp_path / "s.parquet", """SELECT 'r' AS id, 'residential' AS class,
+        {'primary': 'Sankt Georg-Strasse'} AS names,
+        ST_GeomFromText('LINESTRING(9.5 47.1, 9.501 47.1)') AS geometry""")  # fmt: skip
+    write(
+        con,
+        tmp_path / "a.parquet",
+        """SELECT * FROM (VALUES
+        ('hit', '1', 'St. Georg-Strasse', ST_Point(9.5, 47.1)),
+        ('miss', '2', 'Elsewhere', ST_Point(9.5, 47.1))) t(id, number, street, geometry)""",
+    )
+    build(config(tmp_path, ("m", "segment", "s.parquet"), ("m", "address", "a.parquet")),
+          tmp_path / "out")  # fmt: skip
+    out = rows(tmp_path / "out")
+    assert json.loads(out["hit"]["address"])["street"] == "St. Georg-Strasse"
+    assert json.loads(out["miss"]["address"])["place"] == "Elsewhere"

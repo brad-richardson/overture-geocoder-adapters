@@ -1,0 +1,89 @@
+-- Geocoding profile: tool-neutral records derived from Overture-schema inputs.
+-- Nothing in this file knows about Nominatim, so other geocoders can reuse it.
+-- Inputs: in_<type> tables, one per Overture feature type (see loader.py).
+
+-- Overture names -> {"name": ..., "name:de": ..., "alt_name": "a;b"}
+-- Names that cover only part of a segment ("between") are skipped for now.
+CREATE OR REPLACE MACRO name_entries(n) AS list_concat(
+    [{'k': 'name', 'v': n."primary"}],
+    coalesce(list_transform(map_entries(n.common), lambda e: {'k': 'name:' || e.key, 'v': e.value}), []),
+    coalesce(list_transform(
+        list_filter(n.rules, lambda r: r."between" IS NULL AND r.value IS NOT NULL),
+        lambda r: {
+            'k': CASE r.variant WHEN 'official' THEN 'official_name' WHEN 'short' THEN 'short_name'
+                                WHEN 'alternate' THEN 'alt_name' ELSE 'name' END
+                 || coalesce(':' || r.language, CASE WHEN r.variant = 'common' THEN ':und' ELSE '' END),
+            'v': r.value}), [])
+);
+
+CREATE OR REPLACE MACRO entries_to_map(es) AS map_from_entries(list_transform(
+    list_distinct(list_transform(es, lambda e: e.k)),
+    lambda key: {'k': key, 'v': array_to_string(list_sort(list_distinct(list_transform(
+        list_filter(es, lambda e: e.k = key), lambda e: e.v))), ';')}));
+
+CREATE OR REPLACE MACRO name_map(n) AS entries_to_map(name_entries(n));
+
+-- One row per division. Land areas are preferred; the point is used only when
+-- a division has no area.
+CREATE OR REPLACE TABLE geo_division AS
+WITH area AS (
+    SELECT * FROM in_division_area
+    QUALIFY row_number() OVER (
+        PARTITION BY division_id ORDER BY (class IS DISTINCT FROM 'maritime') DESC, id) = 1
+)
+SELECT coalesce(d.id, a.division_id) AS id,
+       coalesce(a.source, d.source) AS source,
+       coalesce(d.subtype, a.subtype) AS subtype,
+       d.class AS class,
+       name_map(coalesce(d.names, a.names)) AS names,
+       lower(coalesce(d.country, a.country)) AS country,
+       d.wikidata, d.population,
+       a.id IS NOT NULL AS is_area,
+       coalesce(a.geometry, d.geometry) AS geometry
+FROM in_division d FULL OUTER JOIN area a ON a.division_id = d.id
+WHERE coalesce(d.names."primary", a.names."primary") IS NOT NULL;
+
+CREATE OR REPLACE TABLE geo_street AS
+SELECT id, source, class, name_map(names) AS names, names."primary" IS NOT NULL AS is_named, geometry
+FROM in_segment
+WHERE coalesce(subtype, 'road') = 'road';
+
+-- Spelling-insensitive street key, used only to join addresses to roads.
+CREATE OR REPLACE MACRO street_key(s) AS regexp_replace(
+    regexp_replace(strip_accents(lower(s)), '\bst\.\s*', 'sankt ', 'g'), '[\s\-.,''’]', '', 'g');
+
+-- address_levels run from largest to smallest, so the last one is the most local.
+-- has_road: is there a road nearby with this street name? The two themes come
+-- from different sources and do not always agree on spelling or coverage.
+CREATE OR REPLACE TABLE geo_address AS
+WITH road AS (
+    SELECT DISTINCT street_key(unnest(string_split(array_to_string(map_values(names), ';'), ';'))) AS key,
+           geometry
+    FROM geo_street WHERE is_named
+),
+address AS (
+    SELECT id, source, number, street, unit, postcode,
+           coalesce(postal_city, address_levels[-1].value) AS city,
+           lower(country) AS country, geometry
+    FROM in_address
+    WHERE number IS NOT NULL AND street IS NOT NULL
+),
+matched AS (
+    SELECT DISTINCT a.id FROM address a JOIN road r
+    ON r.key = street_key(a.street) AND ST_DWithin(a.geometry, r.geometry, 0.01)
+)
+SELECT a.*, m.id IS NOT NULL AS has_road
+FROM address a LEFT JOIN matched m USING (id);
+
+-- A missing confidence means the publisher did not score the record (typical
+-- for private data), not that it is untrusted.
+CREATE OR REPLACE TABLE geo_place AS
+SELECT id, source, name_map(names) AS names,
+       coalesce(basic_category, 'unknown') AS category, confidence,
+       websites[1] AS website, phones[1] AS phone,
+       addresses[1].freeform AS freeform, addresses[1].postcode AS postcode,
+       addresses[1].locality AS city, lower(addresses[1].country) AS country, geometry
+FROM in_place
+WHERE names."primary" IS NOT NULL
+  AND coalesce(confidence, 1) >= getvariable('min_confidence')
+  AND coalesce(operating_status, 'open') <> 'permanently_closed';

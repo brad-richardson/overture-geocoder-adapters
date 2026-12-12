@@ -1,0 +1,16 @@
+services:
+  nominatim:
+    image: mediagis/nominatim:5.3.3   # stock image, nothing rebuilt
+    entrypoint: ["/opt/loader/entrypoint.sh"]
+    ports: ["127.0.0.1:8180:8080"]
+    shm_size: 1g
+    environment:
+      THREADS: 4
+      GUNICORN_WORKERS: 2
+      WARMUP_ON_STARTUP: "false"
+      POSTGRES_SHARED_BUFFERS: 512MB
+      POSTGRES_MAINTENANCE_WORK_MEM: 1GB
+      POSTGRES_EFFECTIVE_CACHE_SIZE: 2GB
+    volumes:
+      - ./docker:/opt/loader:ro
+      - ./build:/load:ro

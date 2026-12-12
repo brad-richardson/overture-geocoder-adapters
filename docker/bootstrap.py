@@ -1,0 +1,73 @@
+"""Prepare a stock Nominatim 5.3 database for data that does not come from osm2pgsql.
+
+Nominatim can resume an import after its osm2pgsql step (`--continue load-data`),
+but the table setup is tied to that step. This runs the same setup functions and
+creates, empty, the input tables that osm2pgsql would have created.
+Nominatim's own code is not changed, but these are internal functions.
+"""
+
+import os
+import sys
+from pathlib import Path
+
+from nominatim_db.clicmd.setup import SetupAll
+from nominatim_db.config import Configuration
+from nominatim_db.data import country_info
+from nominatim_db.db.connection import connect
+from nominatim_db.version import NOMINATIM_VERSION
+
+INPUT_TABLES = """
+CREATE TABLE place (osm_type CHAR(1) NOT NULL, osm_id BIGINT NOT NULL,
+    class TEXT NOT NULL, type TEXT NOT NULL, admin_level SMALLINT,
+    name HSTORE, address HSTORE, extratags HSTORE, geometry GEOMETRY(Geometry, 4326) NOT NULL);
+CREATE TABLE place_entrance (osm_id BIGINT NOT NULL, type TEXT NOT NULL, extratags HSTORE,
+    geometry GEOMETRY(Geometry, 4326) NOT NULL);
+CREATE TABLE place_postcode (osm_type CHAR(1) NOT NULL, osm_id BIGINT NOT NULL,
+    postcode TEXT NOT NULL, country_code TEXT, centroid GEOMETRY(Point, 4326) NOT NULL,
+    geometry GEOMETRY(Geometry, 4326));
+CREATE TABLE place_interpolation (osm_id BIGINT NOT NULL, type TEXT NOT NULL, address HSTORE,
+    nodes BIGINT[] NOT NULL, geometry GEOMETRY(LineString, 4326) NOT NULL);
+CREATE TABLE place_associated_street (relation_id BIGINT NOT NULL, member_type TEXT NOT NULL,
+    member_id BIGINT NOT NULL, member_role TEXT NOT NULL);
+-- osm2pgsql bookkeeping that Nominatim's triggers query. Always empty here.
+CREATE TABLE planet_osm_ways (id BIGINT PRIMARY KEY, nodes BIGINT[] NOT NULL, tags JSONB);
+CREATE TABLE planet_osm_rels (id BIGINT PRIMARY KEY, members JSONB NOT NULL, tags JSONB);
+"""
+
+LOAD = """
+CREATE TEMP TABLE staging (osm_type TEXT, osm_id BIGINT, class TEXT, type TEXT, name JSONB,
+    admin_level SMALLINT, address JSONB, extratags JSONB, geometry TEXT);
+COPY staging FROM STDIN (FORMAT csv, HEADER);
+"""
+
+HSTORE = "(SELECT hstore(array_agg(key), array_agg(value)) FROM jsonb_each_text({}))"
+
+
+def main() -> None:
+    if (NOMINATIM_VERSION.major, NOMINATIM_VERSION.minor) != (5, 3):
+        sys.exit(f"written for Nominatim 5.3, found {NOMINATIM_VERSION}: check INPUT_TABLES")
+    config = Configuration(Path(os.environ["PROJECT_DIR"]))
+    dsn = config.get_libpq_dsn()
+    country_info.setup_country_config(config)
+    country_info.setup_country_tables(dsn, config.lib_dir.data)
+
+    create, copy = LOAD.strip().rsplit("\n", 1)
+    with connect(dsn) as conn, conn.cursor() as cur:
+        cur.execute(INPUT_TABLES)
+        cur.execute(create)
+        with cur.copy(copy) as out, open(sys.argv[1], "rb") as src:
+            while chunk := src.read(1 << 20):
+                out.write(chunk)
+        cur.execute(
+            f"""INSERT INTO place
+                SELECT osm_type, osm_id, class, type, admin_level, {HSTORE.format("name")},
+                       {HSTORE.format("address")}, {HSTORE.format("extratags")},
+                       ST_SetSRID(geometry::geometry, 4326)
+                FROM staging"""
+        )
+        print(f"loaded {cur.rowcount} rows into place")
+        conn.commit()
+    SetupAll()._setup_tables(config, reverse_only=False)
+
+
+main()

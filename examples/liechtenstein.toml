@@ -1,0 +1,42 @@
+# Public Overture data plus a private dataset, loaded by the same command.
+# Later sources replace earlier ones that share an id.
+[places]
+min_confidence = 0.3
+
+# Liechtenstein's municipalities are `region` divisions in Overture.
+[admin_levels.LI]
+region = 8
+
+[[source]]
+name = "overture"
+type = "division"
+path = "../data/division.parquet"
+[[source]]
+name = "overture"
+type = "division_area"
+path = "../data/division_area.parquet"
+[[source]]
+name = "overture"
+type = "segment"
+path = "../data/segment.parquet"
+[[source]]
+name = "overture"
+type = "address"
+path = "../data/address.parquet"
+[[source]]
+name = "overture"
+type = "place"
+path = "../data/place.parquet"
+
+[[source]]
+name = "acme"
+type = "segment"
+path = "../data/acme_segment.parquet"
+[[source]]
+name = "acme"
+type = "address"
+path = "../data/acme_address.parquet"
+[[source]]
+name = "acme"
+type = "place"
+path = "../data/acme_place.parquet"
