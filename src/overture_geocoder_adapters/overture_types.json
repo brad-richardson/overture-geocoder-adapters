@@ -1,0 +1,70 @@
+{
+  "overture_schema": "2.1.0",
+  "types": {
+    "division": {
+      "geometry": [
+        "POINT"
+      ],
+      "columns": {
+        "subtype": "VARCHAR",
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "class": "VARCHAR",
+        "country": "VARCHAR",
+        "wikidata": "VARCHAR",
+        "population": "INTEGER",
+        "hierarchies": "STRUCT(\"division_id\" VARCHAR, \"subtype\" VARCHAR, \"name\" VARCHAR)[][]"
+      }
+    },
+    "division_area": {
+      "geometry": [
+        "MULTIPOLYGON",
+        "POLYGON"
+      ],
+      "columns": {
+        "division_id": "VARCHAR",
+        "subtype": "VARCHAR",
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "class": "VARCHAR",
+        "country": "VARCHAR"
+      }
+    },
+    "segment": {
+      "geometry": [
+        "LINESTRING"
+      ],
+      "columns": {
+        "class": "VARCHAR",
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "subtype": "VARCHAR"
+      }
+    },
+    "address": {
+      "geometry": [
+        "POINT"
+      ],
+      "columns": {
+        "number": "VARCHAR",
+        "street": "VARCHAR",
+        "unit": "VARCHAR",
+        "postcode": "VARCHAR",
+        "postal_city": "VARCHAR",
+        "country": "VARCHAR",
+        "address_levels": "STRUCT(\"value\" VARCHAR)[]"
+      }
+    },
+    "place": {
+      "geometry": [
+        "POINT"
+      ],
+      "columns": {
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "basic_category": "VARCHAR",
+        "confidence": "DOUBLE",
+        "operating_status": "VARCHAR",
+        "websites": "VARCHAR[]",
+        "phones": "VARCHAR[]",
+        "addresses": "STRUCT(\"freeform\" VARCHAR, \"locality\" VARCHAR, \"postcode\" VARCHAR, \"region\" VARCHAR, \"country\" VARCHAR)[]"
+      }
+    }
+  }
+}

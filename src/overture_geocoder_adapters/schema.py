@@ -1,57 +1,21 @@
-"""The subset of the Overture schema that geocoding needs.
+"""Column types for the columns we read.
 
-Only `required` columns must exist in a source. Everything in `optional` is
-null-filled when absent, so a partial or hand-made dataset still loads.
+They come from overture_types.json, which tools/generate_types.py writes from
+Overture's own models. Edit columns.py, not this file, to read more columns.
 """
 
-NAMES = (
-    'STRUCT("primary" VARCHAR, common MAP(VARCHAR, VARCHAR), '
-    'rules STRUCT(variant VARCHAR, "language" VARCHAR, "value" VARCHAR, "between" DOUBLE[])[])'
-)
+import json
+from importlib.resources import files
+
+from .columns import COLUMNS
+
+_OVERTURE = json.loads(files(__package__).joinpath("overture_types.json").read_text())["types"]
 
 TYPES = {
-    "division": {
-        "required": {"subtype": "VARCHAR", "names": NAMES},
-        "optional": {
-            "class": "VARCHAR",
-            "country": "VARCHAR",
-            "wikidata": "VARCHAR",
-            "population": "BIGINT",
-        },
-        "geometry": {"POINT"},
-    },
-    "division_area": {
-        "required": {"division_id": "VARCHAR", "subtype": "VARCHAR", "names": NAMES},
-        "optional": {"class": "VARCHAR", "country": "VARCHAR"},
-        "geometry": {"POLYGON", "MULTIPOLYGON"},
-    },
-    "segment": {
-        "required": {"class": "VARCHAR", "names": NAMES},
-        "optional": {"subtype": "VARCHAR"},
-        "geometry": {"LINESTRING"},
-    },
-    "address": {
-        "required": {"number": "VARCHAR", "street": "VARCHAR"},
-        "optional": {
-            "unit": "VARCHAR",
-            "postcode": "VARCHAR",
-            "postal_city": "VARCHAR",
-            "country": "VARCHAR",
-            "address_levels": 'STRUCT("value" VARCHAR)[]',
-        },
-        "geometry": {"POINT"},
-    },
-    "place": {
-        "required": {"names": NAMES},
-        "optional": {
-            "basic_category": "VARCHAR",
-            "confidence": "DOUBLE",
-            "operating_status": "VARCHAR",
-            "websites": "VARCHAR[]",
-            "phones": "VARCHAR[]",
-            "addresses": "STRUCT(freeform VARCHAR, locality VARCHAR, postcode VARCHAR, "
-            "region VARCHAR, country VARCHAR)[]",
-        },
-        "geometry": {"POINT"},
-    },
+    name: {
+        "required": {c: _OVERTURE[name]["columns"][c] for c in required},
+        "optional": {c: _OVERTURE[name]["columns"][c] for c in optional},
+        "geometry": set(_OVERTURE[name]["geometry"]),
+    }
+    for name, (required, optional) in COLUMNS.items()
 }
