@@ -15,7 +15,29 @@ Each item is something this prototype ran into with 5.3.3.
 The insert trigger has an `osm_type = 'X'` branch for external records, but nothing else uses it,
 and the standard load does not copy the rank columns it would need.
 
+## What Pelias would need
+
+The CSV importer already accepts string ids, custom sources and a ready-made hierarchy, so it needs
+far fewer workarounds than Nominatim.
+
+| Gap | What we do today | Upstream change |
+|---|---|---|
+| Placeholder only takes integer ids and labels every town `whosonfirst` | Hash division ids; write `division_ids.parquet` to map them back. **Town results carry the wrong source** | String ids and a configurable source |
+| Placeholder's build input is undocumented Who's On First JSON | Write that JSON from Overture divisions | A documented input format |
+| The CSV importer has no unit field, though the Pelias data model does | Units are dropped (2.0M Dutch addresses have one) | Pass `unit` through |
+| No postcode records in Overture | "1012LG Amsterdam" finds nothing (Nominatim derives postcodes from addresses) | None; could be derived here |
+
+Without Placeholder, Pelias ignores the town when it ranks addresses, so repeated street names tie.
+Some invented names parse badly: "Acme Campusweg 2, Schaan" is read as a business called "Acme",
+while "2 Acme Campusweg, Schaan" works.
+
 ## Overture data
+
+- 416,365 Dutch addresses (4.2%) have no postcode, all from BAG Light. 232,354 of them share a street,
+  number and town with a record that has one.
+- Town names can differ between addresses and divisions ("Gamprin-Bendern" vs "Gamprin"). The Pelias
+  target learns such names when at least 90% of the addresses using one lie in a single locality.
+- The top "Rijksmuseum" place has the right street address, but its point is about 2 km away.
 
 - The addresses and transportation themes disagree on some street names ("Allmeindstrasse" vs
   "Almeindstrasse"), and some address streets have no road nearby. In Liechtenstein, 287 of 12,966
@@ -31,4 +53,5 @@ and the standard load does not copy the rank columns it would need.
 - Duplicates across sources with different ids are kept.
 - Base theme features (land, water, infrastructure) are not loaded.
 - Updates: each change is a full re-import.
-- Scale: only Liechtenstein has been run.
+- Scale: the Netherlands is the largest area run. A planet would not fit on the test machine.
+- Countries whose addresses are sparse or use blocks instead of streets have not been tried.

@@ -257,6 +257,11 @@ def _write_pelias(con, config: dict, out: Path) -> dict:
         f"""COPY placeholder_rows TO {_quote(str(out / "wof.extract"))}
             (FORMAT csv, HEADER false, QUOTE '', ESCAPE '', DELIMITER '\x01')"""
     )
+    # Placeholder cannot return our ids, so callers need this to recover them.
+    con.execute(
+        f"""COPY (SELECT int_id('division/' || id) AS pelias_id, source, id FROM geo_division)
+            TO {_quote(str(out / "division_ids.parquet"))}"""
+    )
     clashes = con.execute(
         "SELECT count(*) - count(DISTINCT int_id('division/' || id)) FROM geo_division"
     ).fetchone()[0]

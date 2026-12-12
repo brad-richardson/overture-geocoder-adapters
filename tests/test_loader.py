@@ -123,6 +123,8 @@ def test_pelias_hierarchy_comes_from_divisions(tmp_path, con):
     assert parents(by_id["c"]) == {}
     extract = [json.loads(x) for x in (tmp_path / "out" / "wof.extract").read_text().splitlines()]
     assert {str(x["wof:id"]) for x in extract} == {by_id[k]["id"] for k in "crv"}
+    ids = con.execute(f"SELECT pelias_id, id FROM '{tmp_path / 'out' / 'division_ids.parquet'}'")
+    assert {v: str(k) for k, v in ids.fetchall()} == {k: by_id[k]["id"] for k in "crv"}
 
 
 def test_pelias_learns_town_names_missing_from_divisions(tmp_path, con):

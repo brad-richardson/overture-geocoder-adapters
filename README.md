@@ -1,8 +1,9 @@
 # overture-nominatim (prototype)
 
 Load data that follows the [Overture schema](https://docs.overturemaps.org/schema/) into an
-**unmodified** [Nominatim](https://nominatim.org): Overture's own releases, your own data, or both.
-There is no OSM file or OSM-format conversion involved.
+**unmodified** [Nominatim](https://nominatim.org) or [Pelias](https://pelias.io): Overture's own
+releases, your own data, or both. There is no OSM file or OSM-format conversion involved, and Pelias
+runs without Who's On First data.
 
 The project maintains an open adapter. It does not run a geocoder or serve anyone's data.
 
@@ -22,23 +23,67 @@ The result's `extratags` hold the original record: `overture:id = acme-store-000
 
 After changing inputs, run `docker compose down -v` before `up` to import again.
 
+### Pelias
+
+```bash
+uv run overture-nominatim build examples/liechtenstein.toml --target pelias
+docker compose -f compose.pelias.yml up -d               # stock Pelias images
+curl 'http://127.0.0.1:4180/v1/search?text=Acme+Testladen+Schaan'
+```
+
+`up` repeats the import every time. To restart a loaded stack, `docker start` its elasticsearch,
+libpostal, placeholder and api containers instead.
+
+### A whole country
+
+```bash
+uv run python examples/fetch.py NL                       # about 1 GB
+uv run overture-nominatim build examples/netherlands.toml --out build-nl
+LOAD=./build-nl THREADS=10 PG_SHARED=4GB PG_MAINTENANCE=4GB PG_CACHE=16GB docker compose -p nominatim-nl up -d
+```
+
+For Pelias, set `PROJECT`, `PORT`, `LOAD` and `ES_HEAP=4g` in the same way.
+
 ## How it works
 
 1. **Validate.** Each source is checked against the Overture columns we need. Missing optional
    columns are fine. Schema errors stop the build before any import starts.
 2. **`sql/profile.sql`** turns the inputs into plain geocoding records. It knows nothing about
    Nominatim, so other geocoders can reuse it.
-3. **`sql/nominatim.sql`** maps those records to Nominatim's input table.
-4. **`docker/`** prepares the database and runs `nominatim import --continue load-data`.
+3. **`sql/nominatim.sql`** maps those records to Nominatim's input table. `docker/` then prepares
+   the database and runs `nominatim import --continue load-data`.
+4. **`sql/hierarchy.sql`** and **`sql/pelias.sql`** work out which divisions contain each record,
+   then write a file for the standard CSV importer and one to build Placeholder, the Pelias service
+   that resolves town names.
 
 Sources can be GeoParquet paths or any DuckDB `query`. `setup` statements can attach a database
 such as Postgres (not tested yet). Any string id works; GERS ids are not required. Later sources
 replace earlier ones with the same id.
 
-## Result: Liechtenstein, Overture 2026-11-18.0
+## Results, Overture 2026-11-18.0
 
-27,118 records; Nominatim import 16 s; 136 MB database. `tests/known_item.py` looks up 1,000
-loaded addresses by their own text: 998 are the first result, and reverse geocoding returns the
-exact record for all 1,000. This shows the adapter is faithful. It is not an accuracy benchmark.
+| | Liechtenstein | Netherlands |
+|---|---|---|
+| **Nominatim** records | 27,118 | 12,544,115 |
+| Transform | 1 s | 32 s, 9.1 GB peak memory |
+| Import | 16 s | 58 min |
+| Database | 136 MB | 23 GB |
+| Right address first, of 1,000 | 998 | 1,000 (995 with postcode) |
+| Search time, median / p95 | 26 / 69 ms | 22 / 62 ms |
+| **Pelias** records | 21,922 | 11,514,847 |
+| Transform | 2 s | 101 s, 11.6 GB peak memory |
+| Import | 2 s | 14 min |
+| Index | 7.5 MB | 3.8 GB |
+| Right address first, of 1,000 | 997 | 1,000 (1,000 with postcode) |
+| Search time, median / p95 | 9 / 20 ms | 10 / 17 ms |
+
+`tests/known_item.py` looks up loaded addresses by their own text. This shows the adapter is
+faithful; it is **not** an accuracy benchmark, because real queries have typos and missing parts.
+"Right" means the same street, number and town: when several flats share an address, either engine
+may return a different flat. In the Netherlands that happened for about 19% of queries.
+
+Netherlands times are from a 20-core, 62 GB machine that was running both imports and other work at
+once, so treat them as rough upper bounds. Pelias has fewer records because it stores one per
+street, not one per road segment.
 
 See [docs/findings.md](docs/findings.md) for limitations and what upstream support would fix.
