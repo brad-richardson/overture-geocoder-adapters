@@ -90,10 +90,10 @@ def test_address_without_matching_road_keeps_its_street_name(tmp_path, con):
 
 def test_pelias_hierarchy_comes_from_divisions(tmp_path, con):
     box = "ST_GeomFromText('POLYGON((9 47, 10 47, 10 48, 9 48, 9 47))')"
-    write(con, tmp_path / "d.parquet", f"""SELECT * FROM (VALUES
-        ('c', 'country', {{'primary': 'Land'}}, 'LI', ST_Point(9.5, 47.1)),
-        ('r', 'region', {{'primary': 'Region'}}, 'LI', ST_Point(9.5, 47.1)),
-        ('v', 'locality', {{'primary': 'Dorf'}}, 'LI', ST_Point(9.51, 47.1)))
+    write(con, tmp_path / "d.parquet", """SELECT * FROM (VALUES
+        ('c', 'country', {'primary': 'Land'}, 'LI', ST_Point(9.5, 47.1)),
+        ('r', 'region', {'primary': 'Region'}, 'LI', ST_Point(9.5, 47.1)),
+        ('v', 'locality', {'primary': 'Dorf'}, 'LI', ST_Point(9.51, 47.1)))
         t(id, subtype, names, country, geometry)""")  # fmt: skip
     write(
         con,

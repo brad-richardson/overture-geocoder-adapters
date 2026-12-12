@@ -1,5 +1,6 @@
 data/
-build/
+build*/
 .venv/
 __pycache__/
 *.egg-info/
+.work-*/

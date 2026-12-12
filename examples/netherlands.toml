@@ -1,0 +1,24 @@
+# Fetch first: uv run python examples/fetch.py NL
+[places]
+min_confidence = 0.3
+
+[[source]]
+name = "overture"
+type = "division"
+path = "../data/nl/division.parquet"
+[[source]]
+name = "overture"
+type = "division_area"
+path = "../data/nl/division_area.parquet"
+[[source]]
+name = "overture"
+type = "segment"
+path = "../data/nl/segment.parquet"
+[[source]]
+name = "overture"
+type = "address"
+path = "../data/nl/address.parquet"
+[[source]]
+name = "overture"
+type = "place"
+path = "../data/nl/place.parquet"

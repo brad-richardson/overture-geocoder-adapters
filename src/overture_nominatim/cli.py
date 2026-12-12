@@ -12,9 +12,10 @@ def main() -> int:
     p.add_argument("config", type=Path)
     p.add_argument("--target", choices=sorted(TARGETS), default="nominatim")
     p.add_argument("--out", type=Path, default=Path("build"))
+    p.add_argument("--memory", default="12GB", help="DuckDB memory limit (default 12GB)")
     args = parser.parse_args()
     try:
-        result = build(args.config, args.out, args.target)
+        result = build(args.config, args.out, args.target, args.memory)
     except SchemaError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

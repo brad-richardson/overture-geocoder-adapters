@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import tempfile
 import tomllib
 from importlib.resources import files
 from pathlib import Path
@@ -138,7 +139,7 @@ def _assign_ids(con) -> int:
     raise RuntimeError("could not resolve id collisions")
 
 
-def build(config_path: Path, out: Path, target: str = "nominatim") -> dict:
+def build(config_path: Path, out: Path, target: str = "nominatim", memory: str = "12GB") -> dict:
     """Validate sources and write load files for `target`. Returns a summary."""
     config = tomllib.loads(config_path.read_text())
     sources = config.get("source", [])
@@ -148,7 +149,19 @@ def build(config_path: Path, out: Path, target: str = "nominatim") -> dict:
     if any("name" not in s for s in sources) or not sources:
         raise SchemaError("need at least one [[source]], each with a name")
 
-    con = duckdb.connect()
+    with tempfile.TemporaryDirectory(prefix=".work-", dir=config_path.parent) as work:
+        con = duckdb.connect(f"{work}/work.duckdb")
+        try:
+            # Large inputs spill to disk instead of growing without limit.
+            con.execute(f"SET memory_limit = {_quote(memory)}")
+            con.execute("SET preserve_insertion_order = false")
+            return _run(con, config, config_path, out, target)
+        finally:
+            con.close()
+
+
+def _run(con, config: dict, config_path: Path, out: Path, target: str) -> dict:
+    sources = config["source"]
     con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;")
     con.execute("SET s3_region = 'us-west-2'")
     for statement in config.get("setup", []):  # e.g. attach a Postgres database
@@ -231,9 +244,13 @@ def _write_pelias(con, config: dict, out: Path) -> dict:
                    names['name'] AS name,
                    to_json(aliases(names)[2:]) AS name_json, {names},
                    ST_Y(point) AS lat, ST_X(point) AS lon, housenumber, street, postcode,
-                   category, popularity, to_json(parents) AS parent_json,
+                   category, popularity, p.json AS parent_json,
                    to_json({{'id': pelias_rows.id, 'type': feature_type}}) AS addendum_json_overture
-            FROM pelias_rows LEFT JOIN parents USING (feature_type, id)
+            FROM pelias_rows
+            LEFT JOIN record_key k USING (feature_type, id)
+            LEFT JOIN (SELECT divisions, town_id, to_json(parents) AS json FROM parents) p
+                   ON p.divisions IS NOT DISTINCT FROM k.divisions
+                  AND p.town_id IS NOT DISTINCT FROM k.town_id
         ) TO {_quote(str(out / "pelias.csv"))} (HEADER)"""
     )
     con.execute(
@@ -253,7 +270,7 @@ def _write_pelias(con, config: dict, out: Path) -> dict:
     settings["api"]["targets"] = {"layers_by_source": dict(targets)}
     (out / "pelias.json").write_text(json.dumps(settings, indent=2) + "\n")
     orphans = con.execute(
-        "SELECT count(*) FROM pelias_rows ANTI JOIN parents USING (feature_type, id)"
+        "SELECT count(*) FROM pelias_rows ANTI JOIN record_key USING (feature_type, id)"
     ).fetchone()[0]
     return {"rows": _summary(con, "pelias_rows"), "records with no parent": orphans}
 

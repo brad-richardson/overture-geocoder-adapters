@@ -1,5 +1,5 @@
 -- Pelias mapping: profile records -> rows for the stock pelias/csv-importer.
--- Input: geo_* tables, geo_contains, pelias_layer(country, subtype, layer).
+-- Input: geo_* tables (profile.sql, hierarchy.sql), pelias_layer(country, subtype, layer).
 -- Overture division subtypes and Pelias admin layers share most of their names.
 CREATE OR REPLACE TABLE division_layer AS
 SELECT d.id, coalesce(own.layer, dflt.layer) AS layer
@@ -10,45 +10,62 @@ LEFT JOIN pelias_layer dflt ON dflt.country = '*' AND dflt.subtype = d.subtype;
 -- Placeholder, the Pelias service that resolves town names, only takes integer
 -- ids, and they must match the parent ids. So divisions use a hashed id here and
 -- keep their own id in the addendum. int_id() is defined in loader.py.
+CREATE OR REPLACE TABLE division_parent AS
+SELECT n.num, d.id, l.layer, d.country, label_point,
+       {'id': int_id('division/' || d.id)::VARCHAR, 'name': d.names['name'], 'source': d.source,
+        'abbr': CASE WHEN l.layer = 'country' THEN upper(d.country) END} AS parent
+FROM geo_division d JOIN division_num n USING (id) JOIN division_layer l USING (id);
+
 CREATE OR REPLACE TABLE contained AS
 WITH one AS (
-    SELECT c.feature_type, c.id, l.layer, c.division_id,
-           {'id': int_id('division/' || c.division_id)::VARCHAR, 'name': c.division_name,
-            'source': c.division_source,
-            'abbr': CASE WHEN l.layer = 'country' THEN upper(c.country) END} AS parent
-    FROM geo_contains c JOIN division_layer l ON l.id = c.division_id
-    QUALIFY row_number() OVER (PARTITION BY c.feature_type, c.id, l.layer ORDER BY c.division_id) = 1
+    SELECT s.divisions, p.layer, p.parent FROM geo_division_set s JOIN division_parent p USING (num)
+    QUALIFY row_number() OVER (PARTITION BY s.divisions, p.layer ORDER BY s.num) = 1
 )
-SELECT feature_type, id, map_from_entries(list({'k': layer, 'v': [parent]})) AS parents,
-       max(CASE WHEN layer IN ('locality', 'localadmin') THEN parent.id END) AS town_id
+SELECT divisions, map_from_entries(list({'k': layer, 'v': [parent]})) AS parents
 FROM one GROUP BY ALL;
 
 -- Many towns are only points in Overture, so containment alone misses them. The
--- address record names its town: find that locality and add it as a searchable
--- parent. Pelias displays the first entry, so a containing locality still wins.
-CREATE OR REPLACE TABLE address_town AS
-SELECT a.id, {'id': int_id('division/' || d.id)::VARCHAR, 'name': d.names['name'],
-              'source': d.source, 'abbr': NULL::VARCHAR} AS parent
-FROM geo_address a
-JOIN geo_division d ON lower(d.names['name']) = lower(a.city) AND d.country IS NOT DISTINCT FROM a.country
-JOIN division_layer l ON l.id = d.id AND l.layer = 'locality'
-WHERE ST_Distance(a.geometry, d.label_point) < 0.3
-QUALIFY row_number() OVER (PARTITION BY a.id ORDER BY ST_Distance(a.geometry, d.label_point), d.id) = 1;
+-- address record names its town: find the nearest locality of that name. Looked up
+-- once per town name and 0.05 degree tile, not once per address.
+CREATE OR REPLACE TABLE town AS
+WITH asked AS (
+    SELECT DISTINCT lower(city) AS city, country, tile(ST_X(geometry)) AS x, tile(ST_Y(geometry)) AS y
+    FROM geo_address WHERE city IS NOT NULL
+)
+SELECT a.*, d.parent
+FROM asked a JOIN division_parent d
+  ON lower(d.parent.name) = a.city AND d.country IS NOT DISTINCT FROM a.country AND d.layer = 'locality'
+WHERE ST_Distance(ST_Centroid(tile_box(x, y)), d.label_point) < 0.3
+QUALIFY row_number() OVER (PARTITION BY a.city, a.country, x, y
+                           ORDER BY ST_Distance(ST_Centroid(tile_box(x, y)), d.label_point), d.id) = 1;
 
+CREATE OR REPLACE TABLE record_key AS
+SELECT feature_type, id, divisions, NULL::VARCHAR AS town_id FROM geo_member WHERE feature_type <> 'address'
+UNION ALL
+SELECT 'address', a.id, m.divisions, t.parent.id
+FROM geo_address a
+LEFT JOIN (FROM geo_member WHERE feature_type = 'address') m USING (id)
+LEFT JOIN town t ON t.city = lower(a.city) AND t.country IS NOT DISTINCT FROM a.country
+                AND t.x = tile(ST_X(a.geometry)) AND t.y = tile(ST_Y(a.geometry))
+WHERE m.id IS NOT NULL OR t.parent IS NOT NULL;
+
+-- One finished parent record per distinct combination. Pelias displays the first
+-- entry of a layer, so a containing locality still wins over the named town.
 CREATE OR REPLACE TABLE parents AS
-SELECT feature_type, id, c.town_id,
-       CASE WHEN t.parent IS NULL OR t.parent.id = c.parents['locality'][1].id THEN c.parents
+SELECT k.divisions, k.town_id,
+       CASE WHEN k.town_id IS NULL OR lower(t.parent.name) = lower(c.parents['locality'][1].name) THEN c.parents
             ELSE map_concat(coalesce(c.parents, MAP {}), MAP {
                 'locality': list_concat(coalesce(c.parents['locality'], []), [t.parent])})
        END AS parents
-FROM contained c FULL OUTER JOIN (SELECT 'address' AS feature_type, * FROM address_town) t
-USING (feature_type, id);
+FROM (SELECT DISTINCT divisions, town_id FROM record_key) k
+LEFT JOIN contained c ON c.divisions = k.divisions
+LEFT JOIN division_parent t ON t.parent.id = k.town_id;
 
 CREATE OR REPLACE MACRO aliases(names) AS list_distinct(list_concat(
     [names['name']], string_split(names['alt_name'], ';'), string_split(names['short_name'], ';'),
     string_split(names['official_name'], ';')));
 
-CREATE OR REPLACE TABLE pelias_rows AS
+CREATE OR REPLACE VIEW pelias_rows AS
 WITH division AS (
     SELECT d.source, l.layer, d.id, 'division' AS feature_type, names,
            NULL AS housenumber, NULL AS street, NULL AS postcode, NULL AS category,
@@ -59,10 +76,13 @@ street AS (
     -- Pelias wants one record per street, not one per segment.
     SELECT s.source, 'street' AS layer, s.id, 'segment' AS feature_type, names,
            NULL, names['name'], NULL, NULL, NULL::BIGINT, ST_LineInterpolatePoint(geometry, 0.5)
-    FROM geo_street s LEFT JOIN parents p ON p.feature_type = 'segment' AND p.id = s.id
+    FROM geo_street s
+    LEFT JOIN record_key k ON k.feature_type = 'segment' AND k.id = s.id
+    LEFT JOIN contained c USING (divisions)
     WHERE is_named
-    QUALIFY row_number() OVER (PARTITION BY names['name'], p.town_id
-                               ORDER BY ST_Length(geometry) DESC, s.id) = 1
+    QUALIFY row_number() OVER (
+        PARTITION BY names['name'], coalesce(c.parents['locality'], c.parents['localadmin'], c.parents['county'])
+        ORDER BY ST_Length(geometry) DESC, s.id) = 1
 ),
 address AS (
     SELECT source, 'address', id, 'address', MAP {'name': number || ' ' || street},
@@ -92,4 +112,5 @@ SELECT to_json({
         lambda e: {'k': e.key || '_id', 'v': e.value[1].id::BIGINT}))]
 }) AS line
 FROM geo_division d JOIN division_layer l USING (id)
-LEFT JOIN parents p ON p.feature_type = 'division' AND p.id = d.id;
+LEFT JOIN record_key k ON k.feature_type = 'division' AND k.id = d.id
+LEFT JOIN contained p USING (divisions);

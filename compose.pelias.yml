@@ -1,6 +1,6 @@
 # Stock Pelias images and no Who's On First data: the admin hierarchy and the
 # Placeholder database are both built from the loaded divisions.
-name: overture-pelias
+name: ${PROJECT:-overture-pelias}
 services:
   elasticsearch:
     image: pelias/elasticsearch:8.19.25
@@ -16,32 +16,32 @@ services:
   schema:
     image: pelias/schema:master
     command: ["./bin/create_index"]
-    volumes: ["./build/pelias.json:/code/pelias.json:ro"]
+    volumes: ["${LOAD:-./build}/pelias.json:/code/pelias.json:ro"]
     depends_on: { elasticsearch: { condition: service_healthy } }
   import:
     image: pelias/csv-importer:master
     command: ["./bin/start"]
-    volumes: ["./build/pelias.json:/code/pelias.json:ro", "./build:/data:ro"]
+    volumes: ["${LOAD:-./build}/pelias.json:/code/pelias.json:ro", "${LOAD:-./build}:/data:ro"]
     depends_on: { schema: { condition: service_completed_successfully } }
   placeholder-build:
     image: pelias/placeholder:master
     user: root
     environment: { PLACEHOLDER_DATA: /data }
     command: ["bash", "-c", "node cmd/load.js < /load/wof.extract"]
-    volumes: ["./build/pelias.json:/code/pelias.json:ro", "./build:/load:ro", "placeholder:/data"]
+    volumes: ["${LOAD:-./build}/pelias.json:/code/pelias.json:ro", "${LOAD:-./build}:/load:ro", "placeholder:/data"]
   placeholder:
     image: pelias/placeholder:master
     user: root
     environment: { PLACEHOLDER_DATA: /data, PORT: 4100 }
-    volumes: ["./build/pelias.json:/code/pelias.json:ro", "placeholder:/data"]
+    volumes: ["${LOAD:-./build}/pelias.json:/code/pelias.json:ro", "placeholder:/data"]
     depends_on: { placeholder-build: { condition: service_completed_successfully } }
   libpostal:
     image: pelias/libpostal-service
   api:
     image: pelias/api:master
     environment: { PORT: 4000 }
-    ports: ["127.0.0.1:4180:4000"]
-    volumes: ["./build/pelias.json:/code/pelias.json:ro"]
+    ports: ["127.0.0.1:${PORT:-4180}:4000"]
+    volumes: ["${LOAD:-./build}/pelias.json:/code/pelias.json:ro"]
     depends_on:
       import: { condition: service_completed_successfully }
       libpostal: { condition: service_started }
