@@ -41,7 +41,7 @@ CREATE OR REPLACE VIEW geo_point AS
 SELECT 'address' AS feature_type, id, geometry AS p FROM geo_address
 UNION ALL SELECT 'place', id, geometry FROM geo_place
 UNION ALL SELECT 'segment', id, ST_LineInterpolatePoint(geometry, 0.5) FROM geo_street WHERE is_named
-UNION ALL SELECT 'division', id, label_point FROM geo_division;
+UNION ALL SELECT 'division', id, label_point FROM geo_division WHERE ancestors IS NULL;
 
 CREATE OR REPLACE TABLE geo_member AS
 WITH hit AS (
@@ -49,13 +49,19 @@ WITH hit AS (
     FROM geo_point p JOIN area_tile t ON t.x = tile(ST_X(p.p)) AND t.y = tile(ST_Y(p.p))
     WHERE t.is_full OR ST_Intersects(t.g, p.p)
 )
--- A division's parents must be of a larger kind than the division itself.
+-- Found by location, a division's parents must be of a larger kind than itself.
 SELECT h.feature_type, h.id, list(h.num ORDER BY h.num) AS divisions
 FROM hit h
 LEFT JOIN geo_division self ON h.feature_type = 'division' AND self.id = h.id
 LEFT JOIN division_num n ON h.feature_type = 'division' AND n.num = h.num
 LEFT JOIN geo_division parent ON parent.id = n.id
 WHERE self.id IS NULL OR subtype_rank(parent.subtype) < subtype_rank(self.subtype)
+GROUP BY ALL
+UNION ALL
+-- Most divisions name their own ancestors, so nothing needs to be worked out.
+SELECT 'division', d.id, list(n.num ORDER BY n.num)
+FROM (SELECT id, unnest(ancestors) AS parent_id FROM geo_division) d
+JOIN division_num n ON n.id = d.parent_id
 GROUP BY ALL;
 
 CREATE OR REPLACE TABLE geo_division_set AS

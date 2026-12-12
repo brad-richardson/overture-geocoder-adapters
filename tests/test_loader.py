@@ -155,3 +155,25 @@ def test_pelias_learns_town_names_missing_from_divisions(tmp_path, con):
     build(cfg, tmp_path / "out", "pelias")
     (row,) = (tmp_path / "out" / "wof.extract").read_text().splitlines()
     assert sorted(json.loads(row)["name:und_x_variant"]) == ["Gamprin", "Gamprin-Bendern"]
+
+
+def test_pelias_uses_the_hierarchy_a_division_declares(tmp_path, con):
+    # The hamlet lies outside its village's polygon, and both are localities. Location
+    # alone could not connect them; the declared hierarchy does.
+    box = "ST_GeomFromText('POLYGON((9 47, 10 47, 10 48, 9 48, 9 47))')"
+    write(
+        con,
+        tmp_path / "d.parquet",
+        """SELECT id, 'locality' AS subtype, {'primary': id} AS names,
+        'NL' AS country, ST_Point(x, 47.1) AS geometry,
+        [list_transform(h, lambda i: {'division_id': i, 'subtype': 'locality', 'name': i})] AS hierarchies
+        FROM (VALUES ('village', 9.5, ['village']), ('hamlet', 11, ['village', 'hamlet'])) t(id, x, h)""",
+    )
+    write(con, tmp_path / "da.parquet", f"""SELECT 'a' AS id, 'village' AS division_id,
+        'locality' AS subtype, {{'primary': 'village'}} AS names, {box} AS geometry""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet"))
+    build(cfg, tmp_path / "out", "pelias")
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        parents = {r["name"]: json.loads(r["parent_json"] or "{}") for r in csv.DictReader(f)}
+    assert [p["name"] for p in parents["hamlet"]["locality"]] == ["village"]
+    assert parents["village"] == {}

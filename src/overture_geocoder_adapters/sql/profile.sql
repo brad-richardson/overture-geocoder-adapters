@@ -24,7 +24,8 @@ CREATE OR REPLACE MACRO entries_to_map(es) AS map_from_entries(list_transform(
 CREATE OR REPLACE MACRO name_map(n) AS entries_to_map(name_entries(n));
 
 -- One row per division. Land areas are preferred; the point is used only when
--- a division has no area.
+-- a division has no area. ancestors: ids from the publisher's own hierarchy, null if
+-- there is none. Divisions with several (disputed areas) use the first one.
 CREATE OR REPLACE TABLE geo_division AS
 WITH area AS (
     SELECT * FROM in_division_area
@@ -38,6 +39,8 @@ SELECT coalesce(d.id, a.division_id) AS id,
        name_map(coalesce(d.names, a.names)) AS names,
        lower(coalesce(d.country, a.country)) AS country,
        d.wikidata, d.population,
+       list_filter(list_transform(d.hierarchies[1], lambda h: h.division_id),
+                   lambda parent: parent <> d.id) AS ancestors,
        a.id IS NOT NULL AS is_area,
        coalesce(a.geometry, d.geometry) AS geometry,
        coalesce(d.geometry, ST_PointOnSurface(a.geometry)) AS label_point
