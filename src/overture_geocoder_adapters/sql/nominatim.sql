@@ -41,8 +41,10 @@ address AS (
            NULL::MAP(VARCHAR, VARCHAR) AS name, 15 AS admin_level,
            -- `place` keeps the street name searchable when no road carries it;
            -- with `street`, Nominatim would silently use the nearest road instead.
-           clean(MAP {'housenumber': number, 'street': CASE WHEN has_road THEN street END,
-                      'place': CASE WHEN NOT has_road THEN street END, 'unit': unit, 'postcode': postcode,
+           -- An address without a street belongs to its town or village in the same way.
+           clean(MAP {'housenumber': number, 'conscriptionnumber': number_parts[1],
+                      'streetnumber': number_parts[2], 'street': CASE WHEN has_road THEN street END,
+                      'place': CASE WHEN NOT has_road THEN coalesce(street, city) END, 'unit': unit, 'postcode': postcode,
                       'city': city, 'country': country}) AS address,
            NULL::MAP(VARCHAR, VARCHAR) AS extra, geometry
     FROM geo_address

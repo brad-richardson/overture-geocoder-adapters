@@ -209,3 +209,38 @@ def test_pelias_uses_the_hierarchy_a_division_declares(tmp_path, con):
         parents = {r["name"]: json.loads(r["parent_json"] or "{}") for r in csv.DictReader(f)}
     assert [p["name"] for p in parents["hamlet"]["locality"]] == ["village"]
     assert parents["village"] == {}
+
+
+def test_addresses_without_a_street_belong_to_their_town(tmp_path, con):
+    write(
+        con,
+        tmp_path / "a.parquet",
+        """SELECT id, number, street, [{'value': town}] AS address_levels, 'SK' AS country,
+        ST_Point(17.3, 48.2) AS geometry FROM (VALUES
+        ('village', '99', NULL, 'Vlky'), ('blank', '7', ' ', 'Vlky'), ('no-town', '1', NULL, NULL),
+        ('double', '18717/171', 'Mierová', 'Bratislava')) t(id, number, street, town)""",
+    )
+    cfg = config(tmp_path, ("m", "address", "a.parquet"))
+    build(cfg, tmp_path / "nom")
+    found = {k: json.loads(v["address"]) for k, v in rows(tmp_path / "nom").items()}
+    assert found.keys() == {"village", "blank", "double"}
+    assert found["village"]["place"] == found["blank"]["place"] == "Vlky"
+    assert "street" not in found["village"]
+    assert found["double"]["housenumber"] == "18717/171"
+    assert found["double"]["streetnumber"] == "171"
+    build(cfg, tmp_path / "pel", "pelias")
+    with open(tmp_path / "pel" / "pelias.csv", newline="") as f:
+        names = {r["id"]: (r["name"], r["street"]) for r in csv.DictReader(f)}
+    assert names["village"] == ("99 Vlky", "Vlky")
+
+
+def test_pelias_finds_the_district_an_address_names(tmp_path, con):
+    write(con, tmp_path / "d.parquet", """SELECT 'k' AS id, 'macrohood' AS subtype,
+        {'primary': 'Kanaš'} AS names, 'SK' AS country, ST_Point(21.2, 49.0) AS geometry""")  # fmt: skip
+    write(con, tmp_path / "a.parquet", """SELECT 'a' AS id, '11' AS number, 'Slávičia' AS street,
+        'Kanaš' AS postal_city, 'SK' AS country, ST_Point(21.2, 49.0) AS geometry""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "address", "a.parquet"))
+    build(cfg, tmp_path / "out", "pelias")
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        parents = {r["id"]: json.loads(r["parent_json"] or "{}") for r in csv.DictReader(f)}
+    assert parents["a"]["neighbourhood"][0]["name"] == "Kanaš"

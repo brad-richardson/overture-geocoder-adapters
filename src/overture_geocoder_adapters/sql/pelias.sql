@@ -25,8 +25,8 @@ SELECT divisions, map_from_entries(list({'k': layer, 'v': [parent]})) AS parents
 FROM one GROUP BY ALL;
 
 -- Many towns are only points in Overture, so containment alone misses them. The
--- address record names its town: find the nearest locality of that name. Looked up
--- once per town name and 0.05 degree tile, not once per address.
+-- address record names its town: find the nearest locality of that name, or else the
+-- nearest suburb or district, because some addresses name that instead. Looked up once per town name and 0.05 degree tile, not once per address.
 CREATE OR REPLACE TABLE town AS
 WITH asked AS (
     SELECT DISTINCT lower(city) AS city, country, tile(ST_X(geometry)) AS x, tile(ST_Y(geometry)) AS y
@@ -34,10 +34,12 @@ WITH asked AS (
 )
 SELECT a.*, d.parent
 FROM asked a JOIN division_parent d
-  ON lower(d.parent.name) = a.city AND d.country IS NOT DISTINCT FROM a.country AND d.layer = 'locality'
+  ON lower(d.parent.name) = a.city AND d.country IS NOT DISTINCT FROM a.country 
+ AND d.layer IN ('locality', 'localadmin', 'borough', 'neighbourhood')
 WHERE ST_Distance(ST_Centroid(tile_box(x, y)), d.label_point) < 0.3
 QUALIFY row_number() OVER (PARTITION BY a.city, a.country, x, y
-                           ORDER BY ST_Distance(ST_Centroid(tile_box(x, y)), d.label_point), d.id) = 1;
+                           ORDER BY d.layer <> 'locality',
+                                    ST_Distance(ST_Centroid(tile_box(x, y)), d.label_point), d.id) = 1;
 
 CREATE OR REPLACE TABLE record_key AS
 SELECT feature_type, id, divisions, NULL::VARCHAR AS town_id FROM geo_member WHERE feature_type <> 'address'
@@ -53,9 +55,9 @@ WHERE m.id IS NOT NULL OR t.parent IS NOT NULL;
 -- entry of a layer, so a containing locality still wins over the named town.
 CREATE OR REPLACE TABLE parents AS
 SELECT k.divisions, k.town_id,
-       CASE WHEN k.town_id IS NULL OR lower(t.parent.name) = lower(c.parents['locality'][1].name) THEN c.parents
+       CASE WHEN k.town_id IS NULL OR lower(t.parent.name) = lower(c.parents[t.layer][1].name) THEN c.parents
             ELSE map_concat(coalesce(c.parents, MAP {}), MAP {
-                'locality': list_concat(coalesce(c.parents['locality'], []), [t.parent])})
+                t.layer: list_concat(coalesce(c.parents[t.layer], []), [t.parent])})
        END AS parents
 FROM (SELECT DISTINCT divisions, town_id FROM record_key) k
 LEFT JOIN contained c ON c.divisions = k.divisions
@@ -85,8 +87,9 @@ street AS (
         ORDER BY ST_Length(geometry) DESC, s.id) = 1
 ),
 address AS (
-    SELECT source, 'address', id, 'address', MAP {'name': number || ' ' || street},
-           number, street, postcode, NULL, NULL::BIGINT, geometry
+    -- Pelias needs a street. Where there is none, the town or village takes its place.
+    SELECT source, 'address', id, 'address', MAP {'name': number || ' ' || coalesce(street, city)},
+           number, coalesce(street, city), postcode, NULL, NULL::BIGINT, geometry
     FROM geo_address
 ),
 venue AS (

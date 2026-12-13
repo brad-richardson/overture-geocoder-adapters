@@ -1,6 +1,9 @@
 """Sanity check, not a benchmark: can we find records we loaded, by their own text?
 
 Usage: uv run python tests/known_item.py CONFIG [--engine nominatim|pelias] [-n 500] [--url URL] [--postcode]
+           [--where SQL] [--number SQL]
+
+Addresses without a street are looked up as "town number".
 
 "same address" counts any record sharing the queried text, such as another flat
 in the same building. "exact" needs the very record the query was made from.
@@ -60,6 +63,8 @@ def main():
     parser.add_argument("-n", type=int, default=500)
     parser.add_argument("--url", help="API base URL, if not the default")
     parser.add_argument("--postcode", action="store_true", help="include the postcode in queries")
+    parser.add_argument("--where", default="true", help="SQL filter on the address file")
+    parser.add_argument("--number", default="number", help="SQL for the house number people type")
     args = parser.parse_args()
     engine = {"nominatim": Nominatim, "pelias": Pelias}[args.engine]()
     engine.url = args.url or engine.url
@@ -67,14 +72,17 @@ def main():
     path = next(s["path"] for s in sources if s["name"] == "overture" and s["type"] == "address")
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial")
-    city = "coalesce(postal_city, address_levels[-1].value)"
-    where = "street IS NOT NULL AND number IS NOT NULL"
+    town = city = "coalesce(postal_city, address_levels[-1].value)"
+    where = f"number IS NOT NULL AND ({args.where})"
     if args.postcode:
         where += " AND postcode IS NOT NULL"
         city = f"concat_ws(' ', postcode, {city})"
+    text = f"""CASE WHEN street IS NULL THEN concat_ws(', ', {town} || ' ' || {args.number},
+                                                   {"postcode" if args.postcode else "NULL"})
+                    ELSE concat_ws(', ', street || ' ' || {args.number}, {city}) END"""
     con.execute(
         f"""CREATE TABLE addr AS
-            SELECT id, concat_ws(', ', street || ' ' || number, {city}) AS text, ST_X(geometry) AS x, ST_Y(geometry) AS y
+            SELECT id, {text} AS text, ST_X(geometry) AS x, ST_Y(geometry) AS y
             FROM '{args.config.parent / path}' WHERE {where}"""
     )
     sample = con.execute(

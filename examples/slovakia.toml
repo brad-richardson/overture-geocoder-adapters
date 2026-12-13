@@ -1,0 +1,24 @@
+# Fetch first: uv run python examples/fetch.py SK
+[places]
+min_confidence = 0.3
+
+[[source]]
+name = "overture"
+type = "division"
+path = "../data/sk/division.parquet"
+[[source]]
+name = "overture"
+type = "division_area"
+path = "../data/sk/division_area.parquet"
+[[source]]
+name = "overture"
+type = "segment"
+path = "../data/sk/segment.parquet"
+[[source]]
+name = "overture"
+type = "address"
+path = "../data/sk/address.parquet"
+[[source]]
+name = "overture"
+type = "place"
+path = "../data/sk/place.parquet"

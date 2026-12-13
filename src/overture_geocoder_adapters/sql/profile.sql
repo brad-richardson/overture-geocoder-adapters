@@ -57,6 +57,8 @@ CREATE OR REPLACE MACRO street_key(s) AS regexp_replace(
     regexp_replace(strip_accents(lower(s)), '\bst\.\s*', 'sankt ', 'g'), '[\s\-.,''’]', '', 'g');
 
 -- address_levels run from largest to smallest, so the last one is the most local.
+-- Villages without street names are common: there street is null and the house number
+-- belongs to the town itself.
 -- has_road: is there a road nearby with this street name? The two themes come
 -- from different sources and do not always agree on spelling or coverage.
 CREATE OR REPLACE TABLE geo_address AS
@@ -66,17 +68,20 @@ WITH road AS (
     FROM geo_street WHERE is_named
 ),
 address AS (
-    SELECT id, source, number, street, unit, postcode,
+    SELECT id, source, trim(number) AS number, nullif(trim(street), '') AS street, unit, postcode,
            coalesce(postal_city, address_levels[-1].value) AS city,
            lower(country) AS country, geometry
     FROM in_address
-    WHERE number IS NOT NULL AND street IS NOT NULL
+    WHERE trim(number) <> '' AND (trim(street) <> '' OR city IS NOT NULL)
 ),
 matched AS (
     SELECT DISTINCT a.id FROM address a JOIN road r
     ON r.key = street_key(a.street) AND ST_DWithin(a.geometry, r.geometry, 0.01)
 )
-SELECT a.*, m.id IS NOT NULL AS has_road
+SELECT a.*, m.id IS NOT NULL AS has_road,
+       -- Slovakia: "298/112" is the building's number in the town, then its number in
+       -- the street. Either can be used alone, and people mostly use the second.
+       CASE WHEN country = 'sk' AND number LIKE '%/%' THEN string_split(number, '/') END AS number_parts
 FROM address a LEFT JOIN matched m USING (id);
 
 -- A missing confidence means the publisher did not score the record (typical
