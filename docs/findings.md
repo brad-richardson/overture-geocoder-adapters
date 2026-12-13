@@ -24,21 +24,45 @@ far fewer workarounds than Nominatim.
 |---|---|---|
 | Placeholder only takes integer ids and labels every town `whosonfirst` | Hash division ids; write `division_ids.parquet` to map them back. **Town results carry the wrong source** | String ids and a configurable source |
 | Placeholder's build input is undocumented Who's On First JSON | Write that JSON from Overture divisions | A documented input format |
-| The CSV importer has no unit field, though the Pelias data model does | Units are dropped (2.0M Dutch addresses have one) | Pass `unit` through |
+| The CSV importer has no unit field, though the Pelias data model does | Units are dropped (2.0M Dutch addresses have one). Slovak "18717/171" is also read as unit 18717, so it finds nothing | Pass `unit` through |
 | No postcode records in Overture | "1012LG Amsterdam" finds nothing (Nominatim derives postcodes from addresses) | None; could be derived here |
 
 Without Placeholder, Pelias ignores the town when it ranks addresses, so repeated street names tie.
 Some invented names parse badly: "Acme Campusweg 2, Schaan" is read as a business called "Acme",
 while "2 Acme Campusweg, Schaan" works.
 
+## What Photon would need
+
+Photon imports our Nominatim database as it is and returns the original ids through `-extra-tags`, so
+there is no Photon-specific code here. It stores a Slovak "298/112" as one number, so "112" alone
+fails when the street name also has a generic word ("Hlavná ulica 112").
+
+## Japanese queries
+
+Overture's Japanese addresses fit well: 93% of their "streets" are neighbourhoods that Overture also has
+as divisions, and reverse geocoding works. Queries are the problem. Addresses are normally written
+without separators, and none of the three engines finds "東京都大田区西糀谷三丁目17".
+
+- **Nominatim** splits off the prefecture and city but not the block number. A space before the
+  number takes 500 Tokyo lookups from 0 found to 488, so a small change to its Japanese query
+  splitter would too. It also splits after 町, so a query starting with 小杉御殿町二丁目 fails.
+- **Pelias** often reads the block number as part of the neighbourhood name.
+
 ## Overture data
 
+- Only 41 countries and territories have addresses. The UK, India, South Korea, Sweden, Ireland, Turkey
+  and Indonesia have none, and Bavaria is missing from Germany.
+- Italy, Japan, Taiwan, Colombia, Chile, New Zealand and Serbia have addresses but no postcodes. 21% of German
+  addresses have one.
+- 7.0M addresses have a number but no street, mostly villages in Poland, Czechia, Slovakia and the Baltics.
+  They are attached to their town.
+- 34M addresses have no house number, mostly in Brazil and Mexico. They are skipped.
+- Slovakia is the only country with combined house numbers ("298/112": building, then street number).
 - 416,365 Dutch addresses (4.2%) have no postcode, all from BAG Light. 232,354 of them share a street,
   number and town with a record that has one.
 - Town names can differ between addresses and divisions ("Gamprin-Bendern" vs "Gamprin"). The Pelias
   target learns such names when at least 90% of the addresses using one lie in a single locality.
 - The top "Rijksmuseum" place has the right street address, but its point is about 2 km away.
-
 - The addresses and transportation themes disagree on some street names ("Allmeindstrasse" vs
   "Almeindstrasse"), and some address streets have no road nearby. In Liechtenstein, 287 of 12,966
   addresses had no road with a matching name within about 1 km. `profile.sql` flags these.
@@ -55,5 +79,5 @@ while "2 Acme Campusweg, Schaan" works.
 - Duplicates across sources with different ids are kept.
 - Base theme features (land, water, infrastructure) are not loaded.
 - Updates: each change is a full re-import.
-- Scale: the Netherlands is the largest area run. A planet has not been tried.
-- Countries whose addresses are sparse or use blocks instead of streets have not been tried.
+- Scale: a planet has not been tried. The largest runs are the Netherlands (both engines) and Japan
+  (Pelias only, 22.9M records).

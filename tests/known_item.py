@@ -1,7 +1,7 @@
 """Sanity check, not a benchmark: can we find records we loaded, by their own text?
 
-Usage: uv run python tests/known_item.py CONFIG [--engine nominatim|pelias] [-n 500] [--url URL] [--postcode]
-           [--where SQL] [--number SQL]
+Usage: uv run python tests/known_item.py CONFIG [--engine nominatim|pelias|photon] [-n 500] [--url URL] [--postcode]
+           [--where SQL] [--number SQL] [--text SQL]
 
 Addresses without a street are looked up as "town number".
 
@@ -56,17 +56,34 @@ class Pelias:
         return self.ids(get(f"{self.url}/reverse", params))
 
 
+class Photon:
+    url = "http://127.0.0.1:2322"
+
+    def ids(self, body):
+        return [f["properties"].get("extra", {}).get("overture:id") for f in body["features"]]
+
+    def search(self, text):
+        return self.ids(get(f"{self.url}/api", {"q": text, "limit": 10}))
+
+    def reverse(self, lat, lon):
+        return self.ids(get(f"{self.url}/reverse", {"lat": lat, "lon": lon, "layer": "house"}))
+
+
+ENGINES = {"nominatim": Nominatim, "pelias": Pelias, "photon": Photon}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("config", type=Path)
-    parser.add_argument("--engine", choices=["nominatim", "pelias"], default="nominatim")
+    parser.add_argument("--engine", choices=list(ENGINES), default="nominatim")
     parser.add_argument("-n", type=int, default=500)
     parser.add_argument("--url", help="API base URL, if not the default")
     parser.add_argument("--postcode", action="store_true", help="include the postcode in queries")
     parser.add_argument("--where", default="true", help="SQL filter on the address file")
     parser.add_argument("--number", default="number", help="SQL for the house number people type")
+    parser.add_argument("--text", help="SQL for the whole query, instead of the default format")
     args = parser.parse_args()
-    engine = {"nominatim": Nominatim, "pelias": Pelias}[args.engine]()
+    engine = ENGINES[args.engine]()
     engine.url = args.url or engine.url
     sources = tomllib.loads(args.config.read_text())["source"]
     path = next(s["path"] for s in sources if s["name"] == "overture" and s["type"] == "address")
@@ -80,6 +97,7 @@ def main():
     text = f"""CASE WHEN street IS NULL THEN concat_ws(', ', {town} || ' ' || {args.number},
                                                    {"postcode" if args.postcode else "NULL"})
                     ELSE concat_ws(', ', street || ' ' || {args.number}, {city}) END"""
+    text = args.text or text
     con.execute(
         f"""CREATE TABLE addr AS
             SELECT id, {text} AS text, ST_X(geometry) AS x, ST_Y(geometry) AS y

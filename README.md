@@ -37,6 +37,19 @@ curl 'http://127.0.0.1:4180/v1/search?text=Acme+Testladen+Schaan'
 `up` repeats the import every time. To restart a loaded stack, `docker start` its elasticsearch,
 libpostal, placeholder and api containers instead.
 
+### Photon, for search-as-you-type
+
+Nominatim has no autocomplete or typo tolerance. [Photon](https://github.com/komoot/photon) adds both
+by copying from a Nominatim database, and it works on ours unchanged. With the Nominatim above running:
+
+```bash
+docker compose -f compose.photon.yml up -d --build
+curl 'http://127.0.0.1:2322/api?q=acme+tesl'             # half a name, or a typo, is enough
+```
+
+For another Nominatim, set `NOMINATIM` to its compose project name, plus `PROJECT` and `PORT`. After
+re-importing Nominatim, run `down -v` here as well. Results carry the original id in `extra`.
+
 ### From Postgres
 
 If your data is already in Postgres with PostGIS, sources can read the tables directly. To try it
@@ -123,6 +136,23 @@ may return a different flat. In the Netherlands that happened for about 19% of q
 Netherlands times are from a 20-core, 62 GB machine that was running both imports and other work at
 once, so treat them as rough upper bounds. Pelias has fewer records because it stores one per
 street, not one per road segment.
+
+### Harder countries
+
+Right address first, for 500 or 1,000 lookups written the way the column says:
+
+| | Nominatim | Pelias | Photon |
+|---|---|---|---|
+| Liechtenstein | 99.8% | 99.7% | 100% |
+| Slovakia, villages without streets: "Vlky 99" | 99.4% | 96.1% | 99.8% |
+| Slovakia, street number only: "Mierová 171" | 98.1% | 96.6% | 82.3% |
+| Slovakia, full number: "Mierová 18717/171" | 100% | 2.3% | 98.4% |
+| Tokyo, with separators: "丸の内一丁目 9, 千代田区" | 89.6% | 66.0% | 97.6% |
+| Tokyo, written together: "東京都千代田区丸の内一丁目9" | 0% | 0% | 0% |
+| The same with a space before the number | 97.6% | not tested | not tested |
+
+The weak spots come from how each engine reads queries, not from missing records: reverse geocoding
+returned the right record every time. [docs/findings.md](docs/findings.md) has the causes.
 
 See [docs/findings.md](docs/findings.md) for limitations and what upstream support would fix, and
 [ROADMAP.md](ROADMAP.md) for what comes next.

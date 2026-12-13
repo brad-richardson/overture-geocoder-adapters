@@ -1,0 +1,21 @@
+# Fetch first: uv run python examples/fetch.py GB
+# Overture has no addresses for the UK, so there is no address source.
+[places]
+min_confidence = 0.3
+
+[[source]]
+name = "overture"
+type = "division"
+path = "../data/gb/division.parquet"
+[[source]]
+name = "overture"
+type = "division_area"
+path = "../data/gb/division_area.parquet"
+[[source]]
+name = "overture"
+type = "segment"
+path = "../data/gb/segment.parquet"
+[[source]]
+name = "overture"
+type = "place"
+path = "../data/gb/place.parquet"

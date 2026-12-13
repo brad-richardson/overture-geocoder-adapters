@@ -28,6 +28,8 @@ def fetch(ftype: str, theme: str, where: str) -> None:
     )
     n = con.execute(f"SELECT count(*) FROM '{target}'").fetchone()[0]
     print(f"{ftype:<14}{n:>12,}  {time.time() - start:.0f}s", flush=True)
+    if not n:
+        target.unlink()  # Overture has no addresses for many countries: leave that source out
 
 
 fetch("division", "divisions", f"country = '{cc}'")
