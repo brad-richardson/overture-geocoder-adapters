@@ -1,6 +1,8 @@
 """Download one country of public Overture data into data/<cc>/.
 
 Usage: uv run python examples/fetch.py NL [RELEASE]
+
+Files that are already there are kept. Delete them to fetch another release.
 """
 
 import sys
@@ -21,6 +23,9 @@ con.execute("SET s3_region = 'us-west-2'; SET preserve_insertion_order = false")
 def fetch(ftype: str, theme: str, where: str) -> None:
     start = time.time()
     target = out / f"{ftype}.parquet"
+    if target.exists():
+        print(f"{ftype:<14}{'kept':>12}", flush=True)
+        return
     con.execute(
         f"""COPY (SELECT * FROM read_parquet(
             's3://overturemaps-us-west-2/release/{release}/theme={theme}/type={ftype}/*') f
@@ -49,3 +54,5 @@ inside = (
 fetch("address", "addresses", f"country = '{cc}'")
 fetch("place", "places", inside)
 fetch("segment", "transportation", f"subtype = 'road' AND {inside}")
+for ftype in ("water", "land", "land_use", "infrastructure"):
+    fetch(ftype, "base", f'names."primary" IS NOT NULL AND {inside}')  # most have no name

@@ -22,3 +22,19 @@ path = "../data/nl/address.parquet"
 name = "overture"
 type = "place"
 path = "../data/nl/place.parquet"
+[[source]]
+name = "overture"
+type = "water"
+path = "../data/nl/water.parquet"
+[[source]]
+name = "overture"
+type = "land"
+path = "../data/nl/land.parquet"
+[[source]]
+name = "overture"
+type = "land_use"
+path = "../data/nl/land_use.parquet"
+[[source]]
+name = "overture"
+type = "infrastructure"
+path = "../data/nl/infrastructure.parquet"

@@ -19,3 +19,19 @@ path = "../data/gb/segment.parquet"
 name = "overture"
 type = "place"
 path = "../data/gb/place.parquet"
+[[source]]
+name = "overture"
+type = "water"
+path = "../data/gb/water.parquet"
+[[source]]
+name = "overture"
+type = "land"
+path = "../data/gb/land.parquet"
+[[source]]
+name = "overture"
+type = "land_use"
+path = "../data/gb/land_use.parquet"
+[[source]]
+name = "overture"
+type = "infrastructure"
+path = "../data/gb/infrastructure.parquet"

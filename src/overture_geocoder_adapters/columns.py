@@ -11,7 +11,7 @@ COLUMNS = {
         ["class", "country", "wikidata", "population", "hierarchies"],
     ),
     "division_area": (["division_id", "subtype", "names"], ["class", "country"]),
-    "segment": (["class", "names"], ["subtype"]),
+    "segment": (["class", "names"], ["subtype", "routes"]),
     "address": (
         ["number", "street"],
         ["unit", "postcode", "postal_city", "country", "address_levels"],
@@ -20,4 +20,8 @@ COLUMNS = {
         ["names"],
         ["basic_category", "confidence", "operating_status", "websites", "phones", "addresses"],
     ),
+    "water": (["class", "names"], ["wikidata"]),
+    "land": (["class", "names"], ["wikidata"]),
+    "land_use": (["class", "names"], ["wikidata"]),
+    "infrastructure": (["class", "names"], ["wikidata"]),
 }

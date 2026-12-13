@@ -7,21 +7,19 @@ What we would improve next, in rough order. This is a prototype: nothing here is
 1. **Category search in Nominatim.** "Restaurant in Vaduz" finds nothing. Nominatim needs a list of
    phrases per category, which could be generated from Overture's basic categories (275 occur in the
    Netherlands).
-2. **Rivers, parks, stations and road numbers.** Overture has them, but we load none of the base
-   theme and ignore route numbers such as "A2".
-3. **Reverse geocoding to a town in Pelias.** Its point-in-polygon service needs our divisions in a
+2. **Reverse geocoding to a town in Pelias.** Its point-in-polygon service needs our divisions in a
    Who's On First database.
-4. **Addresses from places.** The UK has no addresses, but about 2.5M of its places start with a house
+3. **Addresses from places.** The UK has no addresses, but about 2.5M of its places start with a house
    number, such as "21 Ringwood Avenue".
 
 ## Needs a design first
 
-5. **Incremental updates.** Every change is a full re-import today: about an hour for Nominatim in
+4. **Incremental updates.** Every change is a full re-import today: about an hour for Nominatim in
    the Netherlands. The open questions are how to detect changes between releases or in private
    data, and how each geocoder applies them.
-6. **Larger areas.** The largest run so far is Japan in Pelias (22.9M records). Next would be
+5. **Larger areas.** The largest run so far is Japan in Pelias (22.9M records). Next would be
    Germany or France, then a continent.
-7. **Better ranking.** Overture's confidence and population do not affect Nominatim's ranking.
+6. **Better ranking.** Overture's confidence and population do not affect Nominatim's ranking.
 
 ## Schema upkeep
 

@@ -6,6 +6,7 @@ Each item is something this prototype ran into with 5.3.3.
 
 | Gap | What we do today | Upstream change |
 |---|---|---|
+| Without osm2pgsql's property table, Nominatim assumes its old table layout and fails on waterways that are areas | Create that table with `db_format` 2 | Assume the current layout when the tables use it |
 | Table setup is tied to the osm2pgsql step | Call internal setup functions from `docker/bootstrap.py` | A way to set up the database without an OSM file |
 | `place` is internal and changes (a `categories` column is on the development branch) | Pin to 5.3 and refuse other versions | A documented, versioned input format |
 | Ids must be integers with type N, W or R | Hash string ids to 53 bits; return the original in `extratags` | String external ids in results and `/lookup` |
@@ -34,7 +35,8 @@ while "2 Acme Campusweg, Schaan" works.
 
 Photon imports our Nominatim database as it is and returns the original ids through `-extra-tags`, so
 there is no Photon-specific code here. It stores a Slovak "298/112" as one number, so "112" alone
-fails when the street name also has a generic word ("Hlavná ulica 112").
+fails when the street name also has a generic word ("Hlavná ulica 112"). It also ignores Nominatim's
+`ref` names, so road numbers such as "A2" are not found.
 
 ## Japanese queries
 
@@ -72,6 +74,12 @@ without separators, and none of the three engines finds "東京都大田区西�
   addresses had no road with a matching name within about 1 km. `profile.sql` flags these.
 - A division's point can fall outside every land polygon (Zeeland and six Dutch coastal counties), and
   many hamlets have only a point. The published `hierarchies` column connects both to their parents.
+- Rivers come in pieces: the Maas is 112 records in the Netherlands and the Dommel 58. Pieces with the
+  same name within about 2 km are joined. Bus stops are usually one record per side of the road, plus
+  a separate stop position.
+- Schools, campsites, parks and stadiums are in both the base and places themes, often with different
+  names. Between 23% and 52% of the base records for schools, campsites, golf courses and stadiums
+  have a place with the same name nearby. Parks are loaded from both, so some appear twice.
 - Municipalities can be `region` divisions, so admin levels need per-country settings.
 
 ## Not handled yet
@@ -81,7 +89,10 @@ without separators, and none of the three engines finds "東京都大田区西�
 - A division's curated label point is dropped when it also has an area. When Nominatim links a
   town to its municipality, only the municipality's id is returned.
 - Duplicates across sources with different ids are kept.
-- Base theme features (land, water, infrastructure) are not loaded.
+- Bridges, towers, artwork and similar base theme features are not loaded. `features.sql` has the list.
+- A road number without letters, such as Japan's 246 or Ontario's 401, is skipped: in a search it
+  looks like a house number. US numbers get their letters from the network ("I 80", "US 101").
+- A long river or road has one label point, so a river that crosses many towns belongs to only one.
 - Updates: each change is a full re-import.
 - Scale: a planet has not been tried. The largest runs are the Netherlands (both engines) and Japan
   (Pelias only, 22.9M records).

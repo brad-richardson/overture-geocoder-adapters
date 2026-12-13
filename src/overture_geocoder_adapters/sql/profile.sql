@@ -47,8 +47,19 @@ SELECT coalesce(d.id, a.division_id) AS id,
 FROM in_division d FULL OUTER JOIN area a ON a.division_id = d.id
 WHERE coalesce(d.names."primary", a.names."primary") IS NOT NULL;
 
+-- refs: road numbers, from the routes a segment belongs to, as signed and without spaces
+-- ("A 40", "A40"). US routes keep their letters in the network: US:I + 80 = "I 80". Bare
+-- numbers are skipped, because in a search "16" is nearly always a house number.
+CREATE OR REPLACE MACRO road_refs(routes) AS coalesce(list_sort(list_distinct(flatten(list_transform(
+    list_filter(list_transform(list_filter(routes, lambda r: r."between" IS NULL),
+        lambda r: CASE WHEN regexp_full_match(r.network, 'US:[A-Z]+') AND regexp_full_match(r.ref, '[0-9]+[A-Z]?')
+                       THEN split_part(r.network, ':', 2) || ' ' || r.ref ELSE trim(r.ref) END),
+        lambda ref: regexp_matches(ref, '[0-9]') AND regexp_matches(ref, '\p{L}')),
+    lambda ref: [ref, replace(ref, ' ', '')])))), []);
+
 CREATE OR REPLACE TABLE geo_street AS
-SELECT id, source, class, name_map(names) AS names, names."primary" IS NOT NULL AS is_named, geometry
+SELECT id, source, class, name_map(names) AS names, names."primary" IS NOT NULL AS is_named,
+       road_refs(routes) AS refs, geometry
 FROM in_segment
 WHERE coalesce(subtype, 'road') = 'road';
 

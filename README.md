@@ -94,6 +94,12 @@ LOAD=./build-nl THREADS=10 PG_SHARED=4GB PG_MAINTENANCE=4GB PG_CACHE=16GB docker
 
 For Pelias, set `PROJECT`, `PORT`, `LOAD` and `ES_HEAP=4g` in the same way.
 
+Nominatim writes about 200 GB while importing the Netherlands, so disk speed matters: on a drive that
+slowed down under sustained writes, the same import took twice as long. To use another disk, create an
+empty folder there for each database and set `DATA` to its absolute path, and point `--out` there too
+(the build keeps its temporary files next to the output). `down -v` does not delete a `DATA` folder, and
+Nominatim will not import again until you empty it.
+
 ## How it works
 
 1. **Validate.** Each source is checked against the Overture columns we need. Missing optional
@@ -101,6 +107,8 @@ For Pelias, set `PROJECT`, `PORT`, `LOAD` and `ES_HEAP=4g` in the same way.
    generated from [Overture's published models](https://pypi.org/project/overture-schema/).
 2. **`sql/profile.sql`** turns the inputs into plain geocoding records. It knows nothing about
    Nominatim, so other geocoders can reuse it.
+   **`sql/features.sql`** adds rivers, parks, stations, peaks and other named features, and joins
+   the pieces of a river into one record.
 3. **`sql/nominatim.sql`** maps those records to Nominatim's input table. `docker/` then prepares
    the database and runs `nominatim import --continue load-data`.
 4. **`sql/hierarchy.sql`** and **`sql/pelias.sql`** work out which divisions contain each record
@@ -115,17 +123,17 @@ replace earlier ones with the same id.
 
 | | Liechtenstein | Netherlands |
 |---|---|---|
-| **Nominatim** records | 18,388 | 12,544,115 |
-| Transform | 1 s | 32 s, 9.1 GB peak memory |
-| Import | 13 s | 58 min |
-| Database | 112 MB | 23 GB |
-| Right address first, of 1,000 | 998 | 1,000 (995 with postcode) |
-| Search time, median / p95 | 18 / 39 ms | 22 / 62 ms |
-| **Pelias** records, including derived postcodes | 16,363 | 11,981,738 |
-| Transform | 2 s | 101 s, 11.6 GB peak memory |
-| Import | 1 s | 14 min |
-| Index | 5.5 MB | 4.6 GB |
-| Right address first, of 1,000 | 997 | 1,000 (1,000 with postcode) |
+| **Nominatim** records | 18,794 | 12,601,907 |
+| Transform | 2 s | 54 s, 9.3 GB peak memory |
+| Import | 14 s | 52 min |
+| Database | 114 MB | 23 GB |
+| Right address first, of 1,000 | 998 | 999 (993 with postcode) |
+| Search time, median / p95 | 18 / 28 ms | 23 / 64 ms |
+| **Pelias** records, including derived postcodes | 16,771 | 12,043,262 |
+| Transform | 2 s | 120 s, 11.5 GB peak memory |
+| Import | 1 s | 16 min |
+| Index | 5.7 MB | 4.7 GB |
+| Right address first, of 1,000 | 996 | 1,000 (1,000 with postcode) |
 | Search time, median / p95 | 6 / 11 ms | 10 / 17 ms |
 
 `tests/known_item.py` looks up loaded addresses by their own text. This shows the adapter is
@@ -133,9 +141,26 @@ faithful; it is **not** an accuracy benchmark, because real queries have typos a
 "Right" means the same street, number and town: when several flats share an address, either engine
 may return a different flat. In the Netherlands that happened for about 19% of queries.
 
-Netherlands times are from a 20-core, 62 GB machine that was running both imports and other work at
-once, so treat them as rough upper bounds. Pelias has fewer records because it stores one per
+The misses with a postcode that we looked at were the right address without one: the source has some
+addresses twice. Netherlands times are from a 20-core, 62 GB machine with other work running. The Nominatim
+database was on a SATA SSD. Pelias has fewer records because it stores one per
 street, not one per road segment.
+
+### Rivers, parks, stations and road numbers
+
+Overture's base theme has many named things that people do not search for, such as fences and street
+lamps. `features.sql` lists the classes we load, and leaves schools, campsites and businesses to the
+places theme. The Netherlands gets 57,782 features from 134,759 Overture records. First result is
+the feature, or something within 1 km of it, for "name, town". For road numbers in Nominatim, it is any
+stretch of the right road:
+
+| Netherlands, 1,500 of each | Nominatim | Pelias `/search` | Pelias `/autocomplete` |
+|---|---|---|---|
+| Rivers, parks, stations, bus stops | 95% | 70% | 95% |
+| Road numbers: "A2, Utrecht" | 99.9% | 98% | not tested |
+
+Pelias's `/search` often takes "Rutbeek, Enschede" for a street and a city, so use `/autocomplete` to
+look things up by name. Photon finds the features as well (99% in Liechtenstein), but not road numbers.
 
 ### Harder countries
 

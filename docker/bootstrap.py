@@ -32,6 +32,10 @@ CREATE TABLE place_associated_street (relation_id BIGINT NOT NULL, member_type T
 -- osm2pgsql bookkeeping that Nominatim's triggers query. Always empty here.
 CREATE TABLE planet_osm_ways (id BIGINT PRIMARY KEY, nodes BIGINT[] NOT NULL, tags JSONB);
 CREATE TABLE planet_osm_rels (id BIGINT PRIMARY KEY, members JSONB NOT NULL, tags JSONB);
+-- Without this, Nominatim expects the older layout of the two tables above and fails on the first
+-- waterway that is an area, at the very end of the import.
+CREATE TABLE osm2pgsql_properties (property TEXT PRIMARY KEY, value TEXT NOT NULL);
+INSERT INTO osm2pgsql_properties VALUES ('db_format', '2');
 """
 
 LOAD = """

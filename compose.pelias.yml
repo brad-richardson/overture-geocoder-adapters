@@ -9,6 +9,7 @@ services:
       cluster.routing.allocation.disk.threshold_enabled: "false"
     ulimits:
       nofile: { soft: 65536, hard: 65536 }
+    volumes: ["${DATA:-index}:/usr/share/elasticsearch/data"]   # DATA: a folder on a fast disk
     healthcheck:
       test: ["CMD-SHELL", "curl -sf 'localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s'"]
       interval: 5s
@@ -47,4 +48,5 @@ services:
       libpostal: { condition: service_started }
       placeholder: { condition: service_started }
 volumes:
+  index:
   placeholder:

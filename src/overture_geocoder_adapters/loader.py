@@ -201,7 +201,9 @@ def build(config_path: Path, out: Path, target: str = "nominatim", memory: str =
     if any("name" not in s for s in sources) or not sources:
         raise SchemaError("need at least one [[source]], each with a name")
 
-    with tempfile.TemporaryDirectory(prefix=".work-", dir=config_path.parent) as work:
+    # Temporary files can be several times the size of the input, so keep them on the output's disk.
+    out.absolute().parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".work-", dir=out.absolute().parent) as work:
         con = duckdb.connect(f"{work}/work.duckdb")
         try:
             # Large inputs spill to disk instead of growing without limit.
@@ -234,6 +236,7 @@ def _run(con, config: dict, config_path: Path, out: Path, target: str) -> dict:
         f"SET VARIABLE min_confidence = {float(config.get('places', {}).get('min_confidence', 0))}"
     )
     con.execute(_sql("profile.sql"))
+    con.execute(_sql("features.sql"))
     out.mkdir(parents=True, exist_ok=True)
     return TARGETS[target](con, config, out)
 
@@ -274,8 +277,11 @@ def _write_nominatim(con, config: dict, out: Path) -> dict:
         ) TO {_quote(str(out / "place.csv"))} (HEADER)"""
     )
     con.execute(
-        f"""COPY (SELECT feature_type, id, source, osm_type || osm_id AS nominatim_id
-                  FROM nominatim_raw JOIN ids USING (osm_type, key))
+        # A river made of several Overture features is found by the id of any of them.
+        f"""COPY (SELECT feature_type, unnest(coalesce(f.pieces, [r.id])) AS id, r.source,
+                         osm_type || osm_id AS nominatim_id
+                  FROM nominatim_raw r JOIN ids USING (osm_type, key)
+                  LEFT JOIN geo_feature f USING (feature_type, id))
             TO {_quote(str(out / "id_map.parquet"))}"""
     )
     return {"rows": _summary(con, "nominatim_raw"), "id collisions resolved": rehashed}
@@ -295,7 +301,8 @@ def _write_pelias(con, config: dict, out: Path) -> dict:
     con.execute(
         f"""COPY (
             SELECT source, layer,
-                   CASE feature_type WHEN 'division' THEN int_id('division/' || id)::VARCHAR ELSE id END AS id,
+                   CASE feature_type WHEN 'division' THEN int_id('division/' || id)::VARCHAR
+                        ELSE concat_ws('#', id, part) END AS id,
                    names['name'] AS name,
                    to_json(list_filter(aliases(names), lambda x: x <> names['name'])) AS name_json, {names},
                    ST_Y(point) AS lat, ST_X(point) AS lon, housenumber, street, postcode,

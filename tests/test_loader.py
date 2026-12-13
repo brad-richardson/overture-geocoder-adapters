@@ -279,3 +279,70 @@ def test_pelias_uses_the_town_a_place_names(tmp_path, con):
             r["id"]: json.loads(r["parent_json"] or "{}").get("locality") for r in csv.DictReader(f)
         }
     assert towns["p"][0]["name"] == towns["gb-SW1A1AA"][0]["name"] == "London"
+
+
+def test_pieces_of_a_river_become_one_feature(tmp_path, con):
+    # Three touching pieces, one of them a stream; the same name far away; a riverbank polygon;
+    # and a class we do not load.
+    write(con, tmp_path / "w.parquet", """SELECT id, class, {'primary': name} AS names,
+        ST_GeomFromText(g) AS geometry FROM (VALUES
+        ('a', 'stream', 'Bach', 'LINESTRING(9.50 47.1, 9.51 47.1)'),
+        ('b', 'river', 'Bach', 'LINESTRING(9.51 47.1, 9.54 47.1)'),
+        ('c', 'river', 'Bach', 'LINESTRING(9.55 47.1, 9.56 47.1)'),
+        ('bank', 'river', 'Bach', 'POLYGON((9.5 47.1, 9.6 47.1, 9.6 47.11, 9.5 47.1))'),
+        ('far', 'river', 'Bach', 'LINESTRING(9.9 47.1, 9.91 47.1)'),
+        ('pool', 'swimming_pool', 'Bad', 'POINT(9.5 47.1)'),
+        ('unnamed', 'river', NULL, 'LINESTRING(9.5 47.1, 9.51 47.1)')) t(id, class, name, g)""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "water", "w.parquet"))
+    build(cfg, tmp_path / "nom")
+    found = rows(tmp_path / "nom")
+    assert found.keys() == {"b", "far"}
+    assert (found["b"]["osm_type"], found["b"]["class"], found["b"]["type"]) == (
+        "W", "waterway", "river")  # fmt: skip
+    ids = dict(
+        con.execute(f"SELECT id, nominatim_id FROM '{tmp_path}/nom/id_map.parquet'").fetchall()
+    )
+    assert ids["a"] == ids["b"] == ids["c"] == ids["bank"] != ids["far"]
+    build(cfg, tmp_path / "pel", "pelias")
+    with open(tmp_path / "pel" / "pelias.csv", newline="") as f:
+        assert {r["id"]: r["category"] for r in csv.DictReader(f)} == {"b": "river", "far": "river"}
+
+
+def test_named_features_use_tags_nominatim_knows(tmp_path, con):
+    kinds = {
+        "land": [("peak", "natural", "peak"), ("island", "place", "island")],
+        "land_use": [("park", "leisure", "park"), ("wilderness_area", "boundary", "protected_area")],
+        "infrastructure": [("railway_station", "railway", "station"),
+                           ("regional_airport", "aeroway", "aerodrome")],
+    }  # fmt: skip
+    for ftype, classes in kinds.items():
+        values = ", ".join(f"('{c}')" for c, _, _ in classes)
+        write(con, tmp_path / f"{ftype}.parquet", f"""SELECT c AS id, c AS class,
+            {{'primary': c}} AS names, ST_Point(9.5, 47.1) AS geometry FROM (VALUES {values}) t(c)""")  # fmt: skip
+    build(config(tmp_path, *[("m", t, f"{t}.parquet") for t in kinds]), tmp_path / "out")
+    found = {k: (v["class"], v["type"]) for k, v in rows(tmp_path / "out").items()}
+    assert found == {c: (tag, value) for k in kinds.values() for c, tag, value in k}
+
+
+def test_roads_are_found_by_number(tmp_path, con):
+    route = "{{'network': '{}', 'ref': '{}', 'between': NULL::DOUBLE[]}}"
+    write(con, tmp_path / "s.parquet", f"""SELECT id, 'motorway' AS class, {{'primary': name}} AS names,
+        [r] AS routes, ST_GeomFromText('LINESTRING(9.5 47.1, 9.51 47.1)') AS geometry FROM (VALUES
+        ('de', NULL, {route.format("BAB", "A 40")}), ('us', 'Main St', {route.format("US:I", "80")}),
+        ('county', 'Elm St', {route.format("US:IL:Cook", "34")}),
+        ('bare', 'Weg', {route.format("CH:national", "16")})) t(id, name, r)""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "segment", "s.parquet"))
+    build(cfg, tmp_path / "nom")
+    names = {k: json.loads(v["name"]) for k, v in rows(tmp_path / "nom").items()}
+    assert names == {
+        "de": {"ref": "A 40;A40"},
+        "us": {"name": "Main St", "ref": "I 80;I80"},
+        "county": {"name": "Elm St"},
+        "bare": {"name": "Weg"},
+    }
+    build(cfg, tmp_path / "pel", "pelias")
+    with open(tmp_path / "pel" / "pelias.csv", newline="") as f:
+        found = {r["id"]: r for r in csv.DictReader(f)}
+    assert found.keys() == {"de#A40", "us", "us#I80", "county", "bare"}
+    assert (found["de#A40"]["name"], found["de#A40"]["name_json"]) == ("A 40", '["A40"]')
+    assert json.loads(found["us#I80"]["addendum_json_overture"])["id"] == "us"

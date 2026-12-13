@@ -4,6 +4,35 @@
 CREATE OR REPLACE MACRO clean(m) AS
     map_from_entries(list_filter(map_entries(m), lambda e: e.value IS NOT NULL AND e.value <> ''));
 
+-- Overture class -> the OSM tag that Nominatim's ranking knows. `*` is any other class.
+CREATE OR REPLACE TABLE feature_tag AS
+SELECT feature_type, unnest(classes) AS class, tag, value
+FROM (VALUES
+    ('water', 'waterway', NULL, ['river', 'stream', 'canal', 'ditch', 'drain', 'tidal_channel', 'waterfall']),
+    ('water', 'natural', NULL, ['bay', 'cape', 'geyser', 'hot_spring', 'shoal', 'spring', 'strait']),
+    ('water', 'natural', 'sea', ['sea', 'ocean']),
+    ('water', 'water', NULL, ['*']),
+    ('land', 'place', NULL, ['archipelago', 'island', 'islet']),
+    ('land', 'natural', 'wood', ['forest', 'wood']),
+    ('land', 'natural', NULL, ['*']),
+    ('land_use', 'leisure', NULL, ['garden', 'marina', 'nature_reserve', 'park', 'recreation_ground']),
+    ('land_use', 'leisure', 'park', ['village_green']),
+    ('land_use', 'place', 'square', ['pedestrian', 'plaza']),
+    ('land_use', 'landuse', NULL, ['allotments', 'commercial', 'industrial', 'residential']),
+    ('land_use', 'landuse', 'cemetery', ['cemetery', 'grave_yard']),
+    ('land_use', 'landuse', 'military', ['airfield', 'barracks', 'base', 'military', 'naval_base', 'training_area']),
+    ('land_use', 'boundary', 'national_park', ['national_park', 'state_park']),
+    ('land_use', 'boundary', 'protected_area', ['*']),
+    ('infrastructure', 'railway', 'station', ['railway_station', 'subway_station']),
+    ('infrastructure', 'railway', 'halt', ['railway_halt']),
+    ('infrastructure', 'amenity', NULL, ['bus_station', 'ferry_terminal']),
+    ('infrastructure', 'highway', NULL, ['bus_stop', 'motorway_junction']),
+    ('infrastructure', 'aerialway', 'station', ['aerialway_station']),
+    ('infrastructure', 'tourism', NULL, ['viewpoint']),
+    ('infrastructure', 'waterway', NULL, ['dam']),
+    ('infrastructure', 'aeroway', 'aerodrome', ['*'])
+) AS t(feature_type, tag, value, classes);
+
 CREATE OR REPLACE TABLE nominatim_raw AS
 WITH division AS (
     SELECT CASE WHEN is_area THEN 'R' ELSE 'N' END AS osm_type, d.id, source, 'division' AS feature_type,
@@ -30,10 +59,11 @@ street AS (
     -- Same rule Nominatim applies to its own input: minor ways need a name.
     SELECT 'W' AS osm_type, id, source, 'segment' AS feature_type, 'highway' AS class,
            CASE class WHEN 'unknown' THEN 'road' ELSE class END AS type,
-           CASE WHEN is_named THEN names END AS name, 15 AS admin_level,
+           -- Segments without a name carry a null "name" entry, which clean() drops.
+           nullif(clean(map_concat(names, MAP {'ref': array_to_string(refs, ';')})), MAP {}) AS name, 15 AS admin_level,
            NULL::MAP(VARCHAR, VARCHAR) AS address, NULL::MAP(VARCHAR, VARCHAR) AS extra, geometry
     FROM geo_street
-    WHERE is_named OR class IN ('motorway', 'trunk', 'primary', 'secondary', 'tertiary',
+    WHERE is_named OR refs <> [] OR class IN ('motorway', 'trunk', 'primary', 'secondary', 'tertiary',
                                 'residential', 'living_street', 'unclassified')
 ),
 address AS (
@@ -56,6 +86,17 @@ poi AS (
            MAP {'website': website, 'phone': phone, 'overture:freeform': freeform,
                 'overture:confidence': confidence::VARCHAR} AS extra, geometry
     FROM geo_place
+),
+feature AS (
+    SELECT CASE ST_Dimension(geometry) WHEN 0 THEN 'N' WHEN 1 THEN 'W' ELSE 'R' END AS osm_type,
+           id, source, f.feature_type, coalesce(own.tag, other.tag) AS class,
+           CASE WHEN own.tag IS NULL THEN coalesce(other.value, f.class) ELSE coalesce(own.value, f.class) END AS type,
+           names AS name, 15 AS admin_level, NULL::MAP(VARCHAR, VARCHAR) AS address,
+           MAP {'wikidata': wikidata, 'overture:class': f.class} AS extra, geometry
+    FROM geo_feature f
+    LEFT JOIN feature_tag own ON own.feature_type = f.feature_type AND own.class = f.class
+    LEFT JOIN feature_tag other ON other.feature_type = f.feature_type AND other.class = '*'
 )
 SELECT *, feature_type || '/' || id AS key
-FROM (FROM division UNION ALL FROM street UNION ALL FROM address UNION ALL FROM poi);
+FROM (FROM division UNION ALL FROM street UNION ALL FROM address UNION ALL FROM poi
+      UNION ALL FROM feature);

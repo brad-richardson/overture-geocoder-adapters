@@ -45,7 +45,8 @@ def load(schema: str, table: str, path: Path) -> None:
 
 
 run("CREATE EXTENSION IF NOT EXISTS postgis")
-for ftype in ("division", "division_area", "segment", "address", "place"):
+BASE = ("water", "land", "land_use", "infrastructure")
+for ftype in ("division", "division_area", "segment", "address", "place", *BASE):
     load("overture", ftype, Path("data") / cc / f"{ftype}.parquet")
 for ftype in ("segment", "address", "place"):
     load("acme", ftype, Path("data") / f"acme_{ftype}.parquet")

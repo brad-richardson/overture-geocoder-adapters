@@ -29,6 +29,22 @@ path = "../data/li/address.parquet"
 name = "overture"
 type = "place"
 path = "../data/li/place.parquet"
+[[source]]
+name = "overture"
+type = "water"
+path = "../data/li/water.parquet"
+[[source]]
+name = "overture"
+type = "land"
+path = "../data/li/land.parquet"
+[[source]]
+name = "overture"
+type = "land_use"
+path = "../data/li/land_use.parquet"
+[[source]]
+name = "overture"
+type = "infrastructure"
+path = "../data/li/infrastructure.parquet"
 
 [[source]]
 name = "acme"

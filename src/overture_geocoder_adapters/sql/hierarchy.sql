@@ -41,7 +41,8 @@ CREATE OR REPLACE VIEW geo_point AS
 SELECT 'address' AS feature_type, id, geometry AS p FROM geo_address
 UNION ALL SELECT 'place', id, geometry FROM geo_place
 UNION ALL SELECT 'postcode', id, geometry FROM geo_postcode
-UNION ALL SELECT 'segment', id, ST_LineInterpolatePoint(geometry, 0.5) FROM geo_street WHERE is_named
+UNION ALL SELECT 'segment', id, ST_LineInterpolatePoint(geometry, 0.5) FROM geo_street WHERE is_named OR refs <> []
+UNION ALL SELECT feature_type, id, label_point FROM geo_feature
 UNION ALL SELECT 'division', id, label_point FROM geo_division WHERE ancestors IS NULL;
 
 CREATE OR REPLACE TABLE geo_member AS

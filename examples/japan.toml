@@ -22,3 +22,19 @@ path = "../data/jp/address.parquet"
 name = "overture"
 type = "place"
 path = "../data/jp/place.parquet"
+[[source]]
+name = "overture"
+type = "water"
+path = "../data/jp/water.parquet"
+[[source]]
+name = "overture"
+type = "land"
+path = "../data/jp/land.parquet"
+[[source]]
+name = "overture"
+type = "land_use"
+path = "../data/jp/land_use.parquet"
+[[source]]
+name = "overture"
+type = "infrastructure"
+path = "../data/jp/infrastructure.parquet"

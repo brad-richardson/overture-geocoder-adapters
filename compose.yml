@@ -14,3 +14,6 @@ services:
     volumes:
       - ./docker:/opt/loader:ro
       - ${LOAD:-./build}:/load:ro
+      - ${DATA:-db}:/var/lib/postgresql/16/main   # DATA: a folder on a fast disk
+volumes:
+  db:

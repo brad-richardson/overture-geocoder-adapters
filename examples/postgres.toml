@@ -31,6 +31,22 @@ query = "FROM pg.overture.address"
 name = "overture"
 type = "place"
 query = "FROM pg.overture.place"
+[[source]]
+name = "overture"
+type = "water"
+query = "FROM pg.overture.water"
+[[source]]
+name = "overture"
+type = "land"
+query = "FROM pg.overture.land"
+[[source]]
+name = "overture"
+type = "land_use"
+query = "FROM pg.overture.land_use"
+[[source]]
+name = "overture"
+type = "infrastructure"
+query = "FROM pg.overture.infrastructure"
 
 [[source]]
 name = "acme"

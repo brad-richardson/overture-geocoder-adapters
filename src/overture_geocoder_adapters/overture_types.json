@@ -35,7 +35,8 @@
       "columns": {
         "class": "VARCHAR",
         "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
-        "subtype": "VARCHAR"
+        "subtype": "VARCHAR",
+        "routes": "STRUCT(\"name\" VARCHAR, \"network\" VARCHAR, \"ref\" VARCHAR, \"symbol\" VARCHAR, \"wikidata\" VARCHAR, \"between\" DOUBLE[])[]"
       }
     },
     "address": {
@@ -64,6 +65,58 @@
         "websites": "VARCHAR[]",
         "phones": "VARCHAR[]",
         "addresses": "STRUCT(\"freeform\" VARCHAR, \"locality\" VARCHAR, \"postcode\" VARCHAR, \"region\" VARCHAR, \"country\" VARCHAR)[]"
+      }
+    },
+    "water": {
+      "geometry": [
+        "LINESTRING",
+        "MULTIPOLYGON",
+        "POINT",
+        "POLYGON"
+      ],
+      "columns": {
+        "class": "VARCHAR",
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "wikidata": "VARCHAR"
+      }
+    },
+    "land": {
+      "geometry": [
+        "LINESTRING",
+        "MULTIPOLYGON",
+        "POINT",
+        "POLYGON"
+      ],
+      "columns": {
+        "class": "VARCHAR",
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "wikidata": "VARCHAR"
+      }
+    },
+    "land_use": {
+      "geometry": [
+        "LINESTRING",
+        "MULTIPOLYGON",
+        "POINT",
+        "POLYGON"
+      ],
+      "columns": {
+        "class": "VARCHAR",
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "wikidata": "VARCHAR"
+      }
+    },
+    "infrastructure": {
+      "geometry": [
+        "LINESTRING",
+        "MULTIPOLYGON",
+        "POINT",
+        "POLYGON"
+      ],
+      "columns": {
+        "class": "VARCHAR",
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "wikidata": "VARCHAR"
       }
     }
   }

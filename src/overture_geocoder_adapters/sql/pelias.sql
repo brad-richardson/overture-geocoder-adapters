@@ -47,7 +47,7 @@ QUALIFY row_number() OVER (PARTITION BY a.city, a.country, x, y
                                     ST_Distance(ST_Centroid(tile_box(x, y)), d.label_point), d.id) = 1;
 
 CREATE OR REPLACE TABLE record_key AS
-SELECT feature_type, id, divisions, NULL::VARCHAR AS town_id FROM geo_member WHERE feature_type IN ('segment', 'division')
+SELECT feature_type, id, divisions, NULL::VARCHAR AS town_id FROM geo_member WHERE feature_type NOT IN ('address', 'place', 'postcode')
 UNION ALL
 SELECT feature_type, a.id, m.divisions, t.parent.id
 FROM named_town a
@@ -76,13 +76,13 @@ CREATE OR REPLACE VIEW pelias_rows AS
 WITH division AS (
     SELECT d.source, l.layer, d.id, 'division' AS feature_type, names,
            NULL AS housenumber, NULL AS street, NULL AS postcode, NULL AS category,
-           greatest(population, 1) AS popularity, label_point AS point
+           greatest(population, 1) AS popularity, label_point AS point, NULL::VARCHAR AS part
     FROM geo_division d JOIN division_layer l USING (id)
 ),
 street AS (
     -- Pelias wants one record per street, not one per segment.
     SELECT s.source, 'street' AS layer, s.id, 'segment' AS feature_type, names,
-           NULL, names['name'], NULL, NULL, NULL::BIGINT, ST_LineInterpolatePoint(geometry, 0.5)
+           NULL, names['name'], NULL, NULL, NULL::BIGINT, ST_LineInterpolatePoint(geometry, 0.5), NULL
     FROM geo_street s
     LEFT JOIN record_key k ON k.feature_type = 'segment' AND k.id = s.id
     LEFT JOIN contained c USING (divisions)
@@ -91,20 +91,36 @@ street AS (
         PARTITION BY names['name'], coalesce(c.parents['locality'], c.parents['localadmin'], c.parents['county'])
         ORDER BY ST_Length(geometry) DESC, s.id) = 1
 ),
+road AS (
+    -- Road numbers work the same way: one "A2" per town that it passes through. The segment
+    -- may already be in use for its street name, so the number becomes part of the id.
+    SELECT s.source, 'street', s.id, 'segment', MAP {'name': ref, 'alt_name': replace(ref, ' ', '')},
+           NULL, ref, NULL, NULL, NULL::BIGINT, ST_LineInterpolatePoint(geometry, 0.5), replace(ref, ' ', '')
+    FROM (SELECT *, unnest(refs) AS ref FROM geo_street) s
+    LEFT JOIN record_key k ON k.feature_type = 'segment' AND k.id = s.id
+    LEFT JOIN contained c USING (divisions)
+    QUALIFY row_number() OVER (
+        PARTITION BY replace(ref, ' ', ''), coalesce(c.parents['locality'], c.parents['localadmin'], c.parents['county'])
+        ORDER BY ref LIKE '% %' DESC, ST_Length(geometry) DESC, s.id) = 1
+),
+feature AS (
+    SELECT source, 'venue', id, feature_type, names, NULL, NULL, NULL, class, 1000::BIGINT, label_point, NULL
+    FROM geo_feature
+),
 address AS (
     -- Pelias needs a street. Where there is none, the town or village takes its place.
     SELECT source, 'address', id, 'address', MAP {'name': number || ' ' || coalesce(street, city)},
-           number, coalesce(street, city), postcode, NULL, NULL::BIGINT, geometry
+           number, coalesce(street, city), postcode, NULL, NULL::BIGINT, geometry, NULL
     FROM geo_address
 ),
 venue AS (
     SELECT source, 'venue', id, 'place', names, NULL, NULL, postcode, category,
-           greatest((confidence * 1000)::BIGINT, 1), geometry
+           greatest((confidence * 1000)::BIGINT, 1), geometry, NULL
     FROM geo_place
 ),
 postcode AS (
     SELECT source, 'postalcode', id, 'postcode', MAP {'name': postcode, 'alt_name': key || ';' || spaced}, NULL, NULL, postcode, NULL,
-           NULL::BIGINT, geometry
+           NULL::BIGINT, geometry, NULL
     -- Found with or without the space that some countries put in the middle.
     FROM (SELECT *, CASE WHEN country IN ('gb', 'ca') THEN regexp_replace(key, '(...)$', ' \1')
                          WHEN country IN ('nl', 'cz', 'sk', 'se', 'gr')
@@ -112,7 +128,8 @@ postcode AS (
           FROM geo_postcode)
 )
 FROM division UNION ALL FROM street UNION ALL FROM address UNION ALL FROM venue
-UNION ALL FROM postcode;
+UNION ALL FROM postcode
+UNION ALL FROM road UNION ALL FROM feature;
 
 -- Addresses sometimes use a town name that no division has ("Gamprin-Bendern" for
 -- "Gamprin"). If nearly all of them lie in one locality, it is another name for it.
