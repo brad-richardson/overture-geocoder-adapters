@@ -297,9 +297,13 @@ def _write_pelias(con, config: dict, out: Path) -> dict:
             SELECT source, layer,
                    CASE feature_type WHEN 'division' THEN int_id('division/' || id)::VARCHAR ELSE id END AS id,
                    names['name'] AS name,
-                   to_json(aliases(names)[2:]) AS name_json, {names},
+                   to_json(list_filter(aliases(names), lambda x: x <> names['name'])) AS name_json, {names},
                    ST_Y(point) AS lat, ST_X(point) AS lon, housenumber, street, postcode,
-                   category, popularity, p.json AS parent_json,
+                   category, popularity,
+                   -- Pelias finds a postcode by looking for it among the record's own parents.
+                   CASE feature_type WHEN 'postcode' THEN json_merge_patch(coalesce(p.json, '{{}}'), to_json(
+                       {{'postalcode': [{{'id': pelias_rows.id, 'name': postcode, 'source': source}}]}}))
+                   ELSE p.json END AS parent_json,
                    to_json({{'id': pelias_rows.id, 'type': feature_type}}) AS addendum_json_overture
             FROM pelias_rows
             LEFT JOIN record_key k USING (feature_type, id)

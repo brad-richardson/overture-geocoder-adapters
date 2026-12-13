@@ -25,7 +25,6 @@ far fewer workarounds than Nominatim.
 | Placeholder only takes integer ids and labels every town `whosonfirst` | Hash division ids; write `division_ids.parquet` to map them back. **Town results carry the wrong source** | String ids and a configurable source |
 | Placeholder's build input is undocumented Who's On First JSON | Write that JSON from Overture divisions | A documented input format |
 | The CSV importer has no unit field, though the Pelias data model does | Units are dropped (2.0M Dutch addresses have one). Slovak "18717/171" is also read as unit 18717, so it finds nothing | Pass `unit` through |
-| No postcode records in Overture | "1012LG Amsterdam" finds nothing (Nominatim derives postcodes from addresses) | None; could be derived here |
 
 Without Placeholder, Pelias ignores the town when it ranks addresses, so repeated street names tie.
 Some invented names parse badly: "Acme Campusweg 2, Schaan" is read as a business called "Acme",
@@ -57,6 +56,11 @@ without separators, and none of the three engines finds "東京都大田区西�
 - 7.0M addresses have a number but no street, mostly villages in Poland, Czechia, Slovakia and the Baltics.
   They are attached to their town.
 - 34M addresses have no house number, mostly in Brazil and Mexico. They are skipped.
+- Overture has no postcode features. Nominatim derives its own. For Pelias we take the middle of the
+  addresses that use a postcode, or of the places where a country's addresses have none.
+- Pelias reads "1012 LG" on its own as house 1012 on a street called LG. "1012LG" and "1012 LG Amsterdam" work.
+- UK places alone give 939,021 postcodes. Compared with other places sharing a postcode, a place is
+  typically 40 to 65 m from their middle, and 90% are within about 1.2 km.
 - Slovakia is the only country with combined house numbers ("298/112": building, then street number).
 - 416,365 Dutch addresses (4.2%) have no postcode, all from BAG Light. 232,354 of them share a street,
   number and town with a record that has one.

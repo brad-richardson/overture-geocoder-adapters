@@ -244,3 +244,38 @@ def test_pelias_finds_the_district_an_address_names(tmp_path, con):
     with open(tmp_path / "out" / "pelias.csv", newline="") as f:
         parents = {r["id"]: json.loads(r["parent_json"] or "{}") for r in csv.DictReader(f)}
     assert parents["a"]["neighbourhood"][0]["name"] == "Kanaš"
+
+
+def test_pelias_derives_postcodes(tmp_path, con):
+    # LI has postcodes in its addresses, so its places are ignored. GB has no addresses.
+    write(con, tmp_path / "a.parquet", """SELECT id, '1' AS number, 'Weg' AS street, pc AS postcode,
+        'LI' AS country, ST_Point(x, 47.1) AS geometry FROM (VALUES
+        ('a', '9490', 9.50), ('b', '9490', 9.52), ('c', ' 9490 ', 11), ('d', NULL, 9.5)) t(id, pc, x)""")  # fmt: skip
+    write(con, tmp_path / "p.parquet", """SELECT id, {'primary': id} AS names,
+        [{'freeform': NULL, 'locality': NULL, 'postcode': pc, 'region': NULL, 'country': cc}] AS addresses,
+        ST_Point(0, 52) AS geometry FROM (VALUES ('p', '9999', 'LI'), ('q', 'b74 4nx', 'GB'),
+        ('r', 'B744NX', 'GB'), ('s', '<<not-applicable>>', 'GB')) t(id, pc, cc)""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "address", "a.parquet"), ("m", "place", "p.parquet"))
+    build(cfg, tmp_path / "out", "pelias")
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        found = {r["id"]: r for r in csv.DictReader(f) if r["layer"] == "postalcode"}
+    assert found.keys() == {"li-9490", "gb-B744NX"}
+    assert float(found["li-9490"]["lon"]) == 9.52
+    assert json.loads(found["li-9490"]["parent_json"])["postalcode"][0]["name"] == "9490"
+    uk = found["gb-B744NX"]
+    assert {uk["name"], *json.loads(uk["name_json"])} >= {"B74 4NX", "B744NX"}
+
+
+def test_pelias_uses_the_town_a_place_names(tmp_path, con):
+    write(con, tmp_path / "d.parquet", """SELECT 'l' AS id, 'locality' AS subtype,
+        {'primary': 'London'} AS names, 'GB' AS country, ST_Point(-0.13, 51.5) AS geometry""")  # fmt: skip
+    write(con, tmp_path / "p.parquet", """SELECT 'p' AS id, {'primary': 'Palace'} AS names,
+        [{'freeform': NULL, 'locality': 'LONDON', 'postcode': 'SW1A 1AA', 'region': NULL, 'country': 'GB'}]
+        AS addresses, ST_Point(-0.14, 51.5) AS geometry""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "place", "p.parquet")),
+          tmp_path / "out", "pelias")  # fmt: skip
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        towns = {
+            r["id"]: json.loads(r["parent_json"] or "{}").get("locality") for r in csv.DictReader(f)
+        }
+    assert towns["p"][0]["name"] == towns["gb-SW1A1AA"][0]["name"] == "London"

@@ -121,10 +121,10 @@ replace earlier ones with the same id.
 | Database | 112 MB | 23 GB |
 | Right address first, of 1,000 | 998 | 1,000 (995 with postcode) |
 | Search time, median / p95 | 18 / 39 ms | 22 / 62 ms |
-| **Pelias** records | 16,346 | 11,514,847 |
+| **Pelias** records, including derived postcodes | 16,363 | 11,981,738 |
 | Transform | 2 s | 101 s, 11.6 GB peak memory |
 | Import | 1 s | 14 min |
-| Index | 5.5 MB | 3.8 GB |
+| Index | 5.5 MB | 4.6 GB |
 | Right address first, of 1,000 | 997 | 1,000 (1,000 with postcode) |
 | Search time, median / p95 | 6 / 11 ms | 10 / 17 ms |
 
@@ -151,8 +151,19 @@ Right address first, for 500 or 1,000 lookups written the way the column says:
 | Tokyo, written together: "東京都千代田区丸の内一丁目9" | 0% | 0% | 0% |
 | The same with a space before the number | 97.6% | not tested | not tested |
 
-The weak spots come from how each engine reads queries, not from missing records: reverse geocoding
-returned the right record every time. [docs/findings.md](docs/findings.md) has the causes.
+The UK has no Overture addresses, so these 500 lookups use what its places say about themselves. First
+result within 200 m of the place:
+
+| UK | Nominatim | Pelias |
+|---|---|---|
+| Postcode: "B74 4NX" | 77% | 94% |
+| Business name and town | 92% | 73% |
+| House number, street and town | 45% | 26% |
+
+Postcode points are derived from these same places, so that row is somewhat flattering.
+
+In Slovakia and Tokyo the weak spots come from how each engine reads queries, not from missing
+records: reverse geocoding returned the right record every time there. [docs/findings.md](docs/findings.md) has the causes.
 
 See [docs/findings.md](docs/findings.md) for limitations and what upstream support would fix, and
 [ROADMAP.md](ROADMAP.md) for what comes next.

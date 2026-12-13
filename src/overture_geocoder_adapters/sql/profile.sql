@@ -96,3 +96,25 @@ FROM in_place
 WHERE names."primary" IS NOT NULL
   AND coalesce(confidence, 1) >= getvariable('min_confidence')
   AND coalesce(operating_status, 'open') <> 'permanently_closed';
+
+-- Overture has no postcode features, so derive them from the records that use one.
+-- Addresses are the better source. Places fill in only for countries whose addresses have
+-- no postcodes at all. The median keeps a few misplaced records from moving the point.
+CREATE OR REPLACE TABLE geo_postcode AS
+WITH used AS (
+    SELECT 1 AS quality, country, postcode, city, source, geometry FROM geo_address
+    UNION ALL
+    SELECT 2, country, postcode, city, source, geometry FROM geo_place
+),
+tidy AS (
+    SELECT * REPLACE (upper(trim(regexp_replace(postcode, '[^0-9A-Za-z -]', '', 'g'))) AS postcode),
+           regexp_replace(upper(postcode), '[^0-9A-Z]', '', 'g') AS key
+    FROM used WHERE country IS NOT NULL AND postcode SIMILAR TO '.*[0-9].*'
+),
+best AS (
+    SELECT * FROM tidy WHERE length(key) BETWEEN 3 AND 10
+    QUALIFY quality = min(quality) OVER (PARTITION BY country)
+)
+SELECT country || '-' || key AS id, mode(source) AS source, country, mode(postcode) AS postcode, key,
+       mode(city) AS city,       count(*) AS used_by, ST_Point(median(ST_X(geometry)), median(ST_Y(geometry))) AS geometry
+FROM best GROUP BY country, key;

@@ -24,13 +24,18 @@ WITH one AS (
 SELECT divisions, map_from_entries(list({'k': layer, 'v': [parent]})) AS parents
 FROM one GROUP BY ALL;
 
--- Many towns are only points in Overture, so containment alone misses them. The
--- address record names its town: find the nearest locality of that name, or else the
+-- Many towns are only points in Overture, so containment alone misses them. Most
+-- records name their own town: find the nearest locality of that name, or else the
 -- nearest suburb or district, because some addresses name that instead. Looked up once per town name and 0.05 degree tile, not once per address.
+CREATE OR REPLACE VIEW named_town AS
+SELECT 'address' AS feature_type, id, city, country, geometry FROM geo_address
+UNION ALL SELECT 'place', id, city, country, geometry FROM geo_place
+UNION ALL SELECT 'postcode', id, city, country, geometry FROM geo_postcode;
+
 CREATE OR REPLACE TABLE town AS
 WITH asked AS (
     SELECT DISTINCT lower(city) AS city, country, tile(ST_X(geometry)) AS x, tile(ST_Y(geometry)) AS y
-    FROM geo_address WHERE city IS NOT NULL
+    FROM named_town WHERE city IS NOT NULL
 )
 SELECT a.*, d.parent
 FROM asked a JOIN division_parent d
@@ -42,11 +47,11 @@ QUALIFY row_number() OVER (PARTITION BY a.city, a.country, x, y
                                     ST_Distance(ST_Centroid(tile_box(x, y)), d.label_point), d.id) = 1;
 
 CREATE OR REPLACE TABLE record_key AS
-SELECT feature_type, id, divisions, NULL::VARCHAR AS town_id FROM geo_member WHERE feature_type <> 'address'
+SELECT feature_type, id, divisions, NULL::VARCHAR AS town_id FROM geo_member WHERE feature_type IN ('segment', 'division')
 UNION ALL
-SELECT 'address', a.id, m.divisions, t.parent.id
-FROM geo_address a
-LEFT JOIN (FROM geo_member WHERE feature_type = 'address') m USING (id)
+SELECT feature_type, a.id, m.divisions, t.parent.id
+FROM named_town a
+LEFT JOIN geo_member m USING (feature_type, id)
 LEFT JOIN town t ON t.city = lower(a.city) AND t.country IS NOT DISTINCT FROM a.country
                 AND t.x = tile(ST_X(a.geometry)) AND t.y = tile(ST_Y(a.geometry))
 WHERE m.id IS NOT NULL OR t.parent IS NOT NULL;
@@ -96,8 +101,18 @@ venue AS (
     SELECT source, 'venue', id, 'place', names, NULL, NULL, postcode, category,
            greatest((confidence * 1000)::BIGINT, 1), geometry
     FROM geo_place
+),
+postcode AS (
+    SELECT source, 'postalcode', id, 'postcode', MAP {'name': postcode, 'alt_name': key || ';' || spaced}, NULL, NULL, postcode, NULL,
+           NULL::BIGINT, geometry
+    -- Found with or without the space that some countries put in the middle.
+    FROM (SELECT *, CASE WHEN country IN ('gb', 'ca') THEN regexp_replace(key, '(...)$', ' \1')
+                         WHEN country IN ('nl', 'cz', 'sk', 'se', 'gr')
+                         THEN regexp_replace(key, '(..)$', ' \1') ELSE key END AS spaced
+          FROM geo_postcode)
 )
-FROM division UNION ALL FROM street UNION ALL FROM address UNION ALL FROM venue;
+FROM division UNION ALL FROM street UNION ALL FROM address UNION ALL FROM venue
+UNION ALL FROM postcode;
 
 -- Addresses sometimes use a town name that no division has ("Gamprin-Bendern" for
 -- "Gamprin"). If nearly all of them lie in one locality, it is another name for it.
