@@ -4,11 +4,14 @@ What we would improve next, in rough order. This is a prototype: nothing here is
 
 ## Next
 
-1. **Category search in Nominatim.** "Restaurant in Vaduz" finds nothing. Nominatim needs a list of
+1. **Reverse geocoding to a town in Pelias** (started, not working yet). "Which town is this point in?"
+   returns nothing today. Pelias has a service for it that reads a Who's On First database, so the
+   plan is to write our divisions in that format and use the stock image. Two limits are
+   already clear: towns that are only points in Overture cannot be found this way, and Pelias will
+   label the results `whosonfirst`.
+2. **Category search in Nominatim.** "Restaurant in Vaduz" finds nothing. Nominatim needs a list of
    phrases per category, which could be generated from Overture's basic categories (275 occur in the
    Netherlands).
-2. **Reverse geocoding to a town in Pelias.** Its point-in-polygon service needs our divisions in a
-   Who's On First database.
 3. **Addresses from places.** The UK has no addresses, but about 2.5M of its places start with a house
    number, such as "21 Ringwood Avenue".
 
