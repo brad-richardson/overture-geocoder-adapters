@@ -1,0 +1,46 @@
+# The same data as liechtenstein.toml, read from Postgres tables.
+# '' connects with the standard PG* variables or a service file, so no password goes here.
+setup = ["ATTACH '' AS pg (TYPE postgres, READ_ONLY)"]
+
+[places]
+min_confidence = 0.3
+
+# Liechtenstein's municipalities are `region` divisions in Overture.
+[admin_levels.LI]
+region = 8
+[pelias.layers.LI]
+region = "locality"
+
+[[source]]
+name = "overture"
+type = "division"
+query = "FROM pg.overture.division"
+[[source]]
+name = "overture"
+type = "division_area"
+query = "FROM pg.overture.division_area"
+[[source]]
+name = "overture"
+type = "segment"
+query = "FROM pg.overture.segment"
+[[source]]
+name = "overture"
+type = "address"
+query = "FROM pg.overture.address"
+[[source]]
+name = "overture"
+type = "place"
+query = "FROM pg.overture.place"
+
+[[source]]
+name = "acme"
+type = "segment"
+query = "FROM pg.acme.segment"
+[[source]]
+name = "acme"
+type = "address"
+query = "FROM pg.acme.address"
+[[source]]
+name = "acme"
+type = "place"
+query = "FROM pg.acme.place"

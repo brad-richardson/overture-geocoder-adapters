@@ -6,7 +6,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["duckdb>=1.4"]
+dependencies = ["duckdb>=1.5.2"]
 
 [project.scripts]
 overture-geocoder-adapters = "overture_geocoder_adapters.cli:main"

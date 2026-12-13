@@ -37,6 +37,40 @@ curl 'http://127.0.0.1:4180/v1/search?text=Acme+Testladen+Schaan'
 `up` repeats the import every time. To restart a loaded stack, `docker start` its elasticsearch,
 libpostal, placeholder and api containers instead.
 
+### From Postgres
+
+If your data is already in Postgres with PostGIS, sources can read the tables directly. To try it
+without a database of your own:
+
+```bash
+docker run -d --name overture-pg -e POSTGRES_PASSWORD=demo -p 127.0.0.1:55440:5432 postgis/postgis:17-3.5
+export PGHOST=127.0.0.1 PGPORT=55440 PGUSER=postgres PGPASSWORD=demo
+uv run python examples/load_postgres.py LI               # copies the files fetched above
+uv run overture-geocoder-adapters build examples/postgres.toml
+```
+
+[examples/postgres.toml](examples/postgres.toml) holds no credentials: it connects with the standard
+`PG*` variables, or with `PGSERVICE` and a service file. The connection is read-only.
+
+Tables need Overture's column names. If yours differ, put a view on top:
+
+```sql
+CREATE VIEW crm.overture_place AS
+SELECT 'shop-' || shop_no AS id,                         -- any unique text
+       jsonb_build_object('primary', title) AS names,
+       kind AS basic_category,                           -- optional
+       ST_Transform(geom, 4326) AS geometry
+FROM crm.shops;
+```
+
+- Nested columns (`names`, `hierarchies`, `addresses`) can be `json`, `jsonb` or JSON text, shaped as
+  in Overture. Write `names.common` as an object, `{"en": "..."}`. Python often writes it as a list
+  of pairs, which stops the build with an error.
+- Geometry must be PostGIS `geometry` in longitude/latitude. Cast `geography` columns in a view.
+
+The Netherlands gives the same output from Postgres tables as from files. Reading 14 million rows adds
+roughly half a minute to each build.
+
 ### A whole country
 
 ```bash
@@ -60,8 +94,8 @@ For Pelias, set `PROJECT`, `PORT`, `LOAD` and `ES_HEAP=4g` in the same way.
    (divisions themselves use the hierarchy Overture publishes), then write a file for the standard CSV importer and one to build Placeholder, the Pelias service
    that resolves town names.
 
-Sources can be GeoParquet paths or any DuckDB `query`. `setup` statements can attach a database
-such as Postgres (not tested yet). Any string id works; GERS ids are not required. Later sources
+Sources can be GeoParquet paths or any DuckDB `query`, including
+[Postgres tables](#from-postgres). Any string id works; GERS ids are not required. Later sources
 replace earlier ones with the same id.
 
 ## Results, Overture 2026-11-18.0

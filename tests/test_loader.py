@@ -60,6 +60,8 @@ def test_later_source_replaces_same_id(tmp_path, con):
         (PLACE.format(id="x", name="A")
          + " UNION ALL SELECT 'y', {'primary': 'B'}, NULL::GEOMETRY",
          "1 row(s) without an id or geometry"),
+        ("SELECT 'x' AS id, {'primary': 'A'} AS names, ST_Point(1057000, 5960000) AS geometry",
+         "1 row(s) not in longitude/latitude"),
     ],
 )  # fmt: skip
 def test_bad_input_fails_before_import(tmp_path, con, query, message):
@@ -68,6 +70,36 @@ def test_bad_input_fails_before_import(tmp_path, con, query, message):
         build(config(tmp_path, ("mine", "place", "p.parquet")), tmp_path / "out")
     assert message in str(err.value) and "mine/place" in str(err.value)
     assert not (tmp_path / "out").exists()
+
+
+JSON_PLACE = "SELECT 'x' AS id, $j${}$j$ AS names, ST_Point(9.5, 47.1) AS geometry"
+
+
+def test_nested_columns_stored_as_json(tmp_path, con):
+    names = """{"primary": "Laden", "common": {"en": "The \\"Shop\\""},
+                "rules": [{"value": "L", "variant": "short"}]}"""
+    write(con, tmp_path / "p.parquet", JSON_PLACE.format(names))
+    build(config(tmp_path, ("db", "place", "p.parquet")), tmp_path / "out")
+    assert json.loads(rows(tmp_path / "out")["x"]["name"]) == {
+        "name": "Laden", "name:en": 'The "Shop"', "short_name": "L"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "names, message",
+    [
+        ('{"primary": "A", "common": [["en", "B"]]}', "names.common should be a JSON object"),
+        (
+            '{"primary": "A", "rules": [{"value": "B"}, 1]}',
+            "names.rules[*] should be a JSON object",
+        ),
+        ('["A"]', "names should be a JSON object"),
+    ],
+)
+def test_json_of_the_wrong_shape_is_not_dropped(tmp_path, con, names, message):
+    write(con, tmp_path / "p.parquet", JSON_PLACE.format(names))
+    with pytest.raises(SchemaError) as err:
+        build(config(tmp_path, ("db", "place", "p.parquet")), tmp_path / "out")
+    assert message in str(err.value) and "at id x" in str(err.value)
 
 
 def test_address_without_matching_road_keeps_its_street_name(tmp_path, con):

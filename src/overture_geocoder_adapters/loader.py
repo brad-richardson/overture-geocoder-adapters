@@ -31,7 +31,7 @@ DEFAULT_LAYERS = {
 
 
 class SchemaError(ValueError):
-    """Input does not follow the parts of the Overture schema we rely on."""
+    """A source cannot be read, or does not follow the parts of the Overture schema we rely on."""
 
 
 def nominatim_id(feature_type: str, feature_id: str, con=None) -> int:
@@ -65,6 +65,52 @@ def _relation(src: dict, base: Path) -> str:
     return f"read_parquet({_quote(path)})"
 
 
+def _from_json(column: str, type_: str) -> str:
+    """SQL that reads JSON text as a nested type, for databases that keep it as json(b).
+
+    Missing keys are fine. json_transform would also turn values of the wrong shape into
+    nulls, so check the shape first and fail instead.
+    """
+    col, checks = f'"{column}"', []
+
+    def walk(t, path):
+        if t.id == "list":
+            checks.append((path, "ARRAY"))
+            return [walk(dict(t.children)["child"], path + "[*]")]
+        if t.id == "map":
+            checks.append((path, "OBJECT"))
+            return str(t)
+        if t.id == "struct":
+            checks.append((path, "OBJECT"))
+            return {name: walk(child, f"{path}.{name}") for name, child in t.children}
+        return str(t)
+
+    structure = _quote(json.dumps(walk(duckdb.type(type_), "$")))
+
+    def fail(message):
+        return f'THEN error({_quote(f"{column}{message}, at id ")} || "id"::VARCHAR)'
+
+    cases = [f"WHEN NOT json_valid({col}) {fail(' is not valid JSON')}"]
+    for path, kind in checks:
+        found = f"json_type({col}, {_quote(path)})"
+        if "[*]" not in path:
+            found = f"[{found}]"
+        cases.append(
+            f"WHEN len(list_filter({found}, lambda k: k NOT IN ('{kind}', 'NULL'))) > 0 "
+            + fail(f"{path[1:]} should be a JSON {kind.lower()}")
+        )
+    return f"CASE {' '.join(cases)} ELSE json_transform({col}::JSON, {structure}) END"
+
+
+def _column(name: str, type_: str, present: dict) -> str:
+    if name not in present:
+        return f'NULL::{type_} AS "{name}"'
+    nested = duckdb.type(type_).id in ("struct", "list", "map")
+    if nested and present[name] in ("VARCHAR", "JSON"):
+        return f'{_from_json(name, type_)} AS "{name}"'
+    return f'"{name}"::{type_} AS "{name}"'
+
+
 def _load_type(con, ftype: str, sources: list[dict], base: Path) -> list[str]:
     """Create in_<ftype>. Later sources replace earlier ones that share an id."""
     spec = TYPES[ftype]
@@ -73,7 +119,12 @@ def _load_type(con, ftype: str, sources: list[dict], base: Path) -> list[str]:
     for rank, src in enumerate(sources):
         label = f"{src['name']}/{ftype}"
         rel = _relation(src, base)
-        present = {r[0]: r[1] for r in con.execute(f"DESCRIBE SELECT * FROM {rel}").fetchall()}
+        try:
+            described = con.execute(f"DESCRIBE SELECT * FROM {rel}").fetchall()
+        except duckdb.Error as exc:
+            errors.append(f"{label}: cannot read the source: {exc}")
+            continue
+        present = {r[0]: r[1] for r in described}
         missing = [c for c in ("id", "geometry", *spec["required"]) if c not in present]
         if missing:
             errors.append(f"{label}: missing required column(s): {', '.join(missing)}")
@@ -81,10 +132,7 @@ def _load_type(con, ftype: str, sources: list[dict], base: Path) -> list[str]:
         if not present["geometry"].startswith("GEOMETRY"):
             errors.append(f"{label}: geometry is {present['geometry']}, expected GEOMETRY")
             continue
-        select = ", ".join(
-            f'"{c}"::{t} AS "{c}"' if c in present else f'NULL::{t} AS "{c}"'
-            for c, t in columns.items()
-        )
+        select = ", ".join(_column(c, t, present) for c, t in columns.items())
         tmp = f"src_{ftype}_{rank}"
         try:
             con.execute(
@@ -95,10 +143,12 @@ def _load_type(con, ftype: str, sources: list[dict], base: Path) -> list[str]:
             errors.append(f"{label}: a column does not match the Overture type: {exc}")
             continue
         kinds = ", ".join(_quote(k) for k in sorted(spec["geometry"]))
-        nulls, dups, bad = con.execute(
+        nulls, dups, bad, outside = con.execute(
             f"""SELECT count(*) FILTER (id IS NULL OR geometry IS NULL),
                        count(id) - count(DISTINCT id),
-                       count(*) FILTER (ST_GeometryType(geometry)::VARCHAR NOT IN ({kinds}))
+                       count(*) FILTER (ST_GeometryType(geometry)::VARCHAR NOT IN ({kinds})),
+                       count(*) FILTER (ST_XMin(geometry) < -181 OR ST_XMax(geometry) > 181
+                                        OR ST_YMin(geometry) < -91 OR ST_YMax(geometry) > 91)
                 FROM {tmp}"""
         ).fetchone()
         if nulls:
@@ -107,6 +157,8 @@ def _load_type(con, ftype: str, sources: list[dict], base: Path) -> list[str]:
             errors.append(f"{label}: {dups} duplicate id(s)")
         if bad:
             errors.append(f"{label}: {bad} row(s) whose geometry is not {kinds}")
+        if outside:
+            errors.append(f"{label}: {outside} row(s) not in longitude/latitude (EPSG:4326)")
         parts.append(f"SELECT * FROM {tmp}")
     if errors:
         return errors
@@ -165,7 +217,10 @@ def _run(con, config: dict, config_path: Path, out: Path, target: str) -> dict:
     con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;")
     con.execute("SET s3_region = 'us-west-2'")
     for statement in config.get("setup", []):  # e.g. attach a Postgres database
-        con.execute(statement)
+        try:
+            con.execute(statement)
+        except duckdb.Error as exc:
+            raise SchemaError(f"setup statement failed: {exc}") from None
 
     errors = []
     for ftype in TYPES:
