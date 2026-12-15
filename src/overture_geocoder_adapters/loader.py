@@ -240,7 +240,7 @@ def _run(con, config: dict, config_path: Path, out: Path, target: str) -> dict:
     con.execute(_sql("profile.sql"))
     con.execute(_sql("features.sql"))
     out.mkdir(parents=True, exist_ok=True)
-    return TARGETS[target](con, config, out)
+    return TARGETS[target](con, config, out, config_path.parent)
 
 
 def _per_country(con, table: str, column: str, default: dict, overrides: dict) -> None:
@@ -261,8 +261,29 @@ def _summary(con, table: str) -> list:
     ).fetchall()
 
 
-def _write_nominatim(con, config: dict, out: Path) -> dict:
+def _load_phrases(con, config: dict, base: Path) -> None:
+    """Built-in English words for categories, plus any phrase files in the config."""
+    builtin = str(files("overture_geocoder_adapters").joinpath("phrases_en.csv"))
+    con.execute(
+        f"CREATE TABLE extra_phrase AS SELECT category, phrase, true AS english"
+        f" FROM read_csv({_quote(builtin)}, header = true, all_varchar = true)"
+    )
+    for name in config.get("nominatim", {}).get("phrases", []):
+        path = base / name
+        try:
+            con.execute(
+                f"INSERT INTO extra_phrase SELECT category, lower(trim(phrase)), false"
+                f" FROM read_csv({_quote(str(path))}, header = true, all_varchar = true)"
+            )
+        except duckdb.Error as exc:
+            raise SchemaError(
+                f"phrase file {name}: needs columns phrase and category: {exc}"
+            ) from None
+
+
+def _write_nominatim(con, config: dict, out: Path, base: Path) -> dict:
     _per_country(con, "admin_level", "level", DEFAULT_LEVELS, config.get("admin_levels", {}))
+    _load_phrases(con, config, base)
     con.execute("ALTER TABLE admin_level ALTER level TYPE INT")
     con.execute(_sql("nominatim.sql"))
     rehashed = _assign_ids(con)
@@ -286,7 +307,14 @@ def _write_nominatim(con, config: dict, out: Path) -> dict:
                   LEFT JOIN geo_feature f USING (feature_type, id))
             TO {_quote(str(out / "id_map.parquet"))}"""
     )
-    return {"rows": _summary(con, "nominatim_raw"), "id collisions resolved": rehashed}
+    # `nominatim special-phrases` insists on the .csv extension.
+    con.execute(f"COPY nominatim_phrase TO {_quote(str(out / 'phrases.csv'))} (HEADER)")
+    phrases = con.execute("SELECT count(*) FROM nominatim_phrase").fetchone()[0]
+    return {
+        "rows": _summary(con, "nominatim_raw"),
+        "id collisions resolved": rehashed,
+        "category phrases": phrases,
+    }
 
 
 def _write_wof_sqlite(con, path: Path) -> None:
@@ -305,7 +333,7 @@ def _write_wof_sqlite(con, path: Path) -> None:
             db.executemany("INSERT INTO spr VALUES (?, ?, ?, ?, ?, 0, 0)", [r[:5] for r in batch])
 
 
-def _write_pelias(con, config: dict, out: Path) -> dict:
+def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
     options = config.get("pelias", {})
     layers = options.get("layers", {})
     _per_country(con, "pelias_layer", "layer", DEFAULT_LAYERS, layers)

@@ -18,7 +18,15 @@ COLUMNS = {
     ),
     "place": (
         ["names"],
-        ["basic_category", "confidence", "operating_status", "websites", "phones", "addresses"],
+        [
+            "basic_category",
+            "taxonomy",
+            "confidence",
+            "operating_status",
+            "websites",
+            "phones",
+            "addresses",
+        ],
     ),
     "water": (["class", "names"], ["wikidata"]),
     "land": (["class", "names"], ["wikidata"]),

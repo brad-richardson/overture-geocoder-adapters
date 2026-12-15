@@ -109,8 +109,9 @@ Nominatim will not import again until you empty it.
    Nominatim, so other geocoders can reuse it.
    **`sql/features.sql`** adds rivers, parks, stations, peaks and other named features, and joins
    the pieces of a river into one record.
-3. **`sql/nominatim.sql`** maps those records to Nominatim's input table. `docker/` then prepares
-   the database and runs `nominatim import --continue load-data`.
+3. **`sql/nominatim.sql`** maps those records to Nominatim's input table, and writes the phrases for
+   category search. `docker/` then prepares the database, runs `nominatim import --continue load-data`
+   and imports the phrases.
 4. **`sql/hierarchy.sql`** and **`sql/pelias.sql`** work out which divisions contain each record
    (divisions themselves use the hierarchy Overture publishes), then write a file for the standard CSV importer, one to build Placeholder, the Pelias service
    that resolves town names, and a small Who's On First database of division areas for its
@@ -208,6 +209,7 @@ Postcode points are derived from these same places, so that row is somewhat flat
 In Slovakia and Tokyo the weak spots come from how each engine reads queries, not from missing
 records: reverse geocoding returned the right record every time there. [docs/findings.md](docs/findings.md) has the causes.
 
+[docs/features.md](docs/features.md) shows which geocoding features work, which are missing, and whether Overture has the data.
 See [docs/findings.md](docs/findings.md) for limitations and what upstream support would fix, and
 [ROADMAP.md](ROADMAP.md) for what comes next.
 

@@ -103,6 +103,37 @@ def test_json_of_the_wrong_shape_is_not_dropped(tmp_path, con, names, message):
     assert message in str(err.value) and "at id x" in str(err.value)
 
 
+def test_category_phrases_find_every_kind_below_them(tmp_path, con):
+    write(con, tmp_path / "p.parquet", """SELECT * FROM (VALUES
+        ('pizza', {'primary': 'Lio'}, 'restaurant',
+         {'primary': 'pizza_restaurant', 'hierarchy': ['food_and_drink', 'restaurant', 'pizza_restaurant']}),
+        ('coop', {'primary': 'Coop'}, 'food_and_beverage_store',
+         {'primary': 'grocery_store', 'hierarchy': ['shopping', 'grocery_store']}),
+        ('old', {'primary': 'Bank'}, 'bank', NULL)) t(id, names, basic_category, taxonomy),
+        LATERAL (SELECT ST_Point(9.5, 47.1) AS geometry)""")  # fmt: skip
+    (tmp_path / "nl.csv").write_text("phrase,category\nSupermarkt,grocery_store\n")
+    cfg = config(tmp_path, ("m", "place", "p.parquet"))
+    cfg.write_text('[nominatim]\nphrases = ["nl.csv"]\n' + cfg.read_text())
+    build(cfg, tmp_path / "out")
+    out = rows(tmp_path / "out")
+    assert {k: v["type"] for k, v in out.items()} == {
+        "pizza": "pizza_restaurant", "coop": "grocery_store", "old": "bank"}  # fmt: skip
+    assert json.loads(out["pizza"]["extratags"])["overture:category"] == "restaurant"
+    with open(tmp_path / "out" / "phrases.csv", newline="") as f:
+        phrases = {(r["phrase"], r["type"], r["operator"], r["plural"]) for r in csv.DictReader(f)}
+    for phrase in [
+        ("restaurant", "pizza_restaurant", "-", "N"),
+        ("restaurants in", "pizza_restaurant", "in", "Y"),
+        ("pizza restaurant near", "pizza_restaurant", "near", "N"),
+        ("bank", "bank", "-", "N"),
+        ("supermarkets near", "grocery_store", "near", "Y"),  # built-in English word
+        ("supermarkt", "grocery_store", "-", "N"),  # from the config, used as it is
+    ]:
+        assert phrase in phrases
+    assert ("supermarkt in", "grocery_store", "in", "N") not in phrases
+    assert not any(t == "grocery_store" and p.startswith("restaurant") for p, t, _, _ in phrases)
+
+
 def test_address_without_matching_road_keeps_its_street_name(tmp_path, con):
     write(con, tmp_path / "s.parquet", """SELECT 'r' AS id, 'residential' AS class,
         {'primary': 'Sankt Georg-Strasse'} AS names,

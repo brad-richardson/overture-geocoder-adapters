@@ -1,0 +1,54 @@
+# Geocoding features: supported, missing, and in Overture or not
+
+What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.3.0, against Overture release
+2026-11-18.0.
+
+- **Yes**: works with these adapters, and was checked on loaded data.
+- **Partial**: works with a limit, given in the last column.
+- **No**: not supported yet.
+- **Not tested**: should work, but nobody has checked.
+
+## Forward search
+
+| Feature | Nominatim | Pelias | Photon | In Overture today | Missing, and why |
+|---|---|---|---|---|---|
+| Addresses: number, street, town | Yes | Yes | Yes | Partial: 41 countries | The UK, India, South Korea, Sweden, Ireland, Turkey, Indonesia and Bavaria have no addresses. Planned: OSM addresses as an option where Overture has none |
+| Addresses without a street ("Vlky 99") | Yes | Yes | Yes | Yes | |
+| Postcodes | Yes, derived | Yes, derived | Not tested | Partial: on addresses only, and many countries have none | Overture has no postcode areas or points, so they are derived from the addresses or places that use them |
+| Flat or unit numbers | No | No | No | Yes (`unit`) | The geocoders: Nominatim has no unit field, and Pelias's CSV importer drops it |
+| Interpolated house numbers | No | No | No | No | Overture has address points, not number ranges along streets |
+| Places and businesses by name | Yes | Yes | Yes | Yes | |
+| Categories: "restaurant in Vaduz" | In testing | Partial | Not tested | Yes (taxonomy) | Pelias filters only by Overture's broad category |
+| Towns and other divisions | Yes | Yes | Yes | Yes | |
+| Streets | Yes | Yes | Yes | Yes | |
+| Road numbers: "A2" | Yes | Yes | No | Yes (`routes`) | Photon ignores Nominatim's `ref`. Numbers without letters ("401") are skipped, because they look like house numbers |
+| Rivers, lakes, parks, stations, peaks | Yes | Yes | Yes | Yes (base theme) | |
+| Bridges, towers, artwork | No | No | No | Yes (base theme) | Not loaded yet |
+| Named buildings | No | No | No | Partial | Not loaded yet |
+| Translated names: "Rhine" | Yes | Partial | Not tested | Yes | Pelias returns translations but does not search them |
+| Alternative and short names | Yes | Yes | Yes | Yes | |
+| Search as you type | No | Yes | Yes | n/a | Nominatim has no autocomplete. Photon adds it on the same database |
+| Typos | No | Not tested | Yes | n/a | |
+| Japanese addresses written without spaces | No | No | No | Yes | How each engine splits the query, not the data |
+
+## Reverse geocoding
+
+| Feature | Nominatim | Pelias | Photon | In Overture today | Missing, and why |
+|---|---|---|---|---|---|
+| Nearest address, street or place | Yes | Yes | Not tested | Yes | |
+| Town for a point | Yes | Partial | Not tested | Partial: depends on which towns have an area | Pelias needs town areas: 100% of the land in the Netherlands, Japan and Slovakia, 62% in the UK. Its results are labelled `whosonfirst` |
+| Town, county and country of each result | Yes | Yes | Yes | Yes | |
+
+## Running a service
+
+| Feature | Nominatim | Pelias | Photon | In Overture today | Missing, and why |
+|---|---|---|---|---|---|
+| Your own data merged with Overture's | Yes | Yes | Yes | n/a | |
+| Original ids in results | Partial | Yes | Yes | Yes (GERS ids) | Nominatim returns them in `extratags`, but `/lookup` needs its own integer ids. `id_map.parquet` maps them |
+| Ranking by importance | No | Yes | No | Partial: confidence, population, Wikidata | Nominatim ranks by Wikipedia links it does not have here. Photon uses Nominatim's ranking |
+| Correct attribution in responses | No | Not tested | Not tested | n/a | Nominatim always says "Data © OpenStreetMap contributors" |
+| Updates without a full re-import | No | No | No | Yes: stable GERS ids and a changelog with each release | Each engine applies changes differently. Needs a design first |
+| Larger areas | Partial | Partial | Partial | Yes | The largest runs are the Netherlands (Nominatim and Pelias) and Japan (Pelias, 22.9M records). Photon has been run on Liechtenstein, Slovakia and Tokyo. A planet has not been tried |
+
+[findings.md](findings.md) explains the workarounds and what upstream changes would remove them, and
+[ROADMAP.md](../ROADMAP.md) lists what comes next.

@@ -85,7 +85,8 @@ without separators, and none of the three engines finds "東京都大田区西�
 
 ## Not handled yet
 
-- "Restaurant in Vaduz" returns nothing: Nominatim needs a phrase list for Overture categories.
+- Category search phrases are English, generated from Overture's category names. Other languages
+  need a phrase file in the config.
 - Names that apply to only part of a segment are skipped.
 - A division's curated label point is dropped when it also has an area. When Nominatim links a
   town to its municipality, only the municipality's id is returned.

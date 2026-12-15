@@ -80,11 +80,12 @@ address AS (
     FROM geo_address
 ),
 poi AS (
-    SELECT 'N' AS osm_type, id, source, 'place' AS feature_type, 'poi' AS class, category AS type,
+    SELECT 'N' AS osm_type, id, source, 'place' AS feature_type, 'poi' AS class, kind AS type,
            names AS name, 15 AS admin_level,
            clean(MAP {'postcode': postcode, 'city': city, 'country': country}) AS address,
            MAP {'website': website, 'phone': phone, 'overture:freeform': freeform,
-                'overture:confidence': confidence::VARCHAR} AS extra, geometry
+                'overture:confidence': confidence::VARCHAR, 'overture:category': category} AS extra,
+           geometry
     FROM geo_place
 ),
 feature AS (
@@ -100,3 +101,30 @@ feature AS (
 SELECT *, feature_type || '/' || id AS key
 FROM (FROM division UNION ALL FROM street UNION ALL FROM address UNION ALL FROM poi
       UNION ALL FROM feature);
+
+-- Category search ("restaurant in Vaduz"). Every category a place belongs to becomes an English
+-- phrase that finds all kinds below it: "restaurant" also finds pizza_restaurant. extra_phrase
+-- adds words the categories do not have ("supermarket") and other languages.
+CREATE OR REPLACE MACRO plural(p) AS CASE
+    WHEN regexp_matches(p, '[^aeiou]y$') THEN p[:-2] || 'ies'
+    WHEN regexp_matches(p, '(s|x|z|ch|sh)$') THEN p || 'es'
+    ELSE p || 's' END;
+
+CREATE OR REPLACE VIEW nominatim_phrase AS
+WITH kind_of AS (
+    SELECT DISTINCT unnest(kinds) AS category, kind FROM geo_place WHERE kind <> 'unknown'
+),
+word AS (
+    SELECT DISTINCT category, replace(category, '_', ' ') AS phrase, true AS english FROM kind_of
+    UNION SELECT category, phrase, english FROM extra_phrase
+),
+form AS (
+    SELECT category, phrase AS label, 'N' AS plural, english FROM word
+    UNION SELECT category, plural(phrase), 'Y', english FROM word WHERE english
+)
+SELECT DISTINCT label || suffix AS phrase, 'poi' AS class, kind AS type, operator, plural
+FROM form JOIN kind_of USING (category),
+     (VALUES ('', '-'), (' in', 'in'), (' near', 'near')) AS op(suffix, operator)
+WHERE english OR operator = '-'
+ORDER BY ALL;
+
