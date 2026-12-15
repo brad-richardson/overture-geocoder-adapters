@@ -176,7 +176,7 @@ point-in-polygon service reads the division areas we write, so it only finds tow
 | Netherlands | 100% (hamlets are points, inside villages) |
 | Japan | 100% |
 | Slovakia | 100%, as `localadmin`: ask for `layers=coarse`, not `locality` |
-| UK | 62%, but many of these are parishes rather than towns ("Castle" in central Cardiff). Elsewhere the answer is the county |
+| UK | 62%, but many of these are parishes rather than towns, such as "Castle" in central Cardiff. Elsewhere the answer is the county |
 
 In the Netherlands it loads in under a second in 340 MB. For 1,663 random addresses it gave the same
 town, municipality, province and country as the search index. Town results are labelled

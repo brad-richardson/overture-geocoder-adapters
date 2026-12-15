@@ -87,7 +87,8 @@ without separators, and none of the three engines finds "東京都大田区西�
   communities and Northern Irish townlands ("Chard Town", "Castle" in central Cardiff), which would
   fit `localadmin` better. Towns are not linked to these areas: of 720 point-only towns, 159 lie in
   one and 74 nearly share its name, and Cardiff, Swindon and Birmingham lie in a council area of the
-  same name typed `county`. Reverse geocoding in Pelias therefore answers "Castle" in central Cardiff.
+  same name typed `county`. Reverse geocoding in Pelias would therefore answer "Castle" in central
+  Cardiff (not yet run on the UK).
 
 ## Not handled yet
 
