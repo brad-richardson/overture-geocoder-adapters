@@ -45,6 +45,10 @@ path = "../data/li/land_use.parquet"
 name = "overture"
 type = "infrastructure"
 path = "../data/li/infrastructure.parquet"
+[[source]]
+name = "overture"
+type = "building"
+path = "../data/li/building.parquet"
 
 [[source]]
 name = "acme"

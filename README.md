@@ -148,11 +148,12 @@ addresses twice. Netherlands times are from a 20-core, 62 GB machine with other 
 database was on a SATA SSD. Pelias has fewer records because it stores one per
 street, not one per road segment.
 
-### Rivers, parks, stations and road numbers
+### Rivers, parks, stations, bridges, buildings and road numbers
 
 Overture's base theme has many named things that people do not search for, such as fences and street
 lamps. `features.sql` lists the classes we load, and leaves schools, campsites and businesses to the
-places theme. The Netherlands gets 57,782 features from 134,759 Overture records. First result is
+places theme. Bridges named after their road are left out (80% in the Netherlands), and so are named
+buildings with a place of the same name nearby. The Netherlands gets 57,782 features from 134,759 Overture records. First result is
 the feature, or something within 1 km of it, for "name, town". For road numbers in Nominatim, it is any
 stretch of the right road:
 

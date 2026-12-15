@@ -23,8 +23,8 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 | Streets | Yes | Yes | Yes | Yes | |
 | Road numbers: "A2" | Yes | Yes | No | Yes (`routes`) | Photon ignores Nominatim's `ref`. Numbers without letters ("401") are skipped, because they look like house numbers |
 | Rivers, lakes, parks, stations, peaks | Yes | Yes | Yes | Yes (base theme) | |
-| Bridges, towers, artwork | No | No | No | Yes (base theme) | Not loaded yet |
-| Named buildings | No | No | No | Partial | Not loaded yet |
+| Bridges, towers, artwork, piers | Yes | Yes | Yes | Yes (base theme) | Bridges named after their road are left out: the road covers them |
+| Named buildings | Yes | Yes | Yes | Partial: few buildings have a name | Left out where a place with the same name is nearby |
 | Translated names: "Rhine" | Yes | Partial | Not tested | Yes | Pelias returns translations but does not search them |
 | Alternative and short names | Yes | Yes | Yes | Yes | |
 | Search as you type | No | Yes | Yes | n/a | Nominatim has no autocomplete. Photon adds it on the same database |
@@ -36,7 +36,7 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 | Feature | Nominatim | Pelias | Photon | In Overture today | Missing, and why |
 |---|---|---|---|---|---|
 | Nearest address, street or place | Yes | Yes | Not tested | Yes | |
-| Town for a point | Yes | Partial | Not tested | Partial: depends on which towns have an area | Pelias needs town areas: 100% of the land in the Netherlands, Japan and Slovakia, 62% in the UK. Its results are labelled `whosonfirst` |
+| Town for a point | Yes | Partial | Not tested | Partial: divisions include town areas, but some towns are only points | Pelias finds only towns with an area. They cover all the land in the Netherlands, Japan and Slovakia, but in the UK only 21,928 of 50,183 localities have one (869 of 1,589 towns, 1,660 of 20,702 hamlets), so 38% of the land gets just a county. Nominatim works out towns itself. Pelias labels its results `whosonfirst` |
 | Town, county and country of each result | Yes | Yes | Yes | Yes | |
 
 ## Running a service
@@ -47,7 +47,7 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 | Original ids in results | Partial | Yes | Yes | Yes (GERS ids) | Nominatim returns them in `extratags`, but `/lookup` needs its own integer ids. `id_map.parquet` maps them |
 | Ranking by importance | No | Yes | No | Partial: confidence, population, Wikidata | Nominatim ranks by Wikipedia links it does not have here. Photon uses Nominatim's ranking |
 | Correct attribution in responses | No | Not tested | Not tested | n/a | Nominatim always says "Data © OpenStreetMap contributors" |
-| Updates without a full re-import | No | No | No | Yes: stable GERS ids and a changelog with each release | Each engine applies changes differently. Needs a design first |
+| Updates without a full re-import | No | No | No | Yes: stable GERS ids and a changelog with each release | On the roadmap |
 | Larger areas | Partial | Partial | Partial | Yes | The largest runs are the Netherlands (Nominatim and Pelias) and Japan (Pelias, 22.9M records). Photon has been run on Liechtenstein, Slovakia and Tokyo. A planet has not been tried |
 
 [findings.md](findings.md) explains the workarounds and what upstream changes would remove them, and

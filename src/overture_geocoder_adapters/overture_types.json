@@ -119,6 +119,17 @@
         "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
         "wikidata": "VARCHAR"
       }
+    },
+    "building": {
+      "geometry": [
+        "MULTIPOLYGON",
+        "POLYGON"
+      ],
+      "columns": {
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "class": "VARCHAR",
+        "subtype": "VARCHAR"
+      }
     }
   }
 }

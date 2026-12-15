@@ -28,7 +28,13 @@ FROM (VALUES
     ('infrastructure', 'amenity', NULL, ['bus_station', 'ferry_terminal']),
     ('infrastructure', 'highway', NULL, ['bus_stop', 'motorway_junction']),
     ('infrastructure', 'aerialway', 'station', ['aerialway_station']),
-    ('infrastructure', 'tourism', NULL, ['viewpoint']),
+    ('infrastructure', 'tourism', NULL, ['artwork', 'viewpoint']),
+    ('infrastructure', 'man_made', 'bridge', ['bridge', 'movable', 'viaduct']),
+    ('infrastructure', 'man_made', 'tower', ['bell_tower', 'defensive', 'lighting', 'monitoring',
+        'observation', 'radar', 'watchtower']),
+    ('infrastructure', 'man_made', 'communications_tower', ['communication_tower']),
+    ('infrastructure', 'man_made', NULL, ['pier', 'water_tower']),
+    ('building', 'building', NULL, ['*']),
     ('infrastructure', 'waterway', NULL, ['dam']),
     ('infrastructure', 'aeroway', 'aerodrome', ['*'])
 ) AS t(feature_type, tag, value, classes);

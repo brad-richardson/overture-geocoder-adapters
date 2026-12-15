@@ -3,7 +3,8 @@
 
 -- What to load, and how far apart two pieces with the same name can be and still be one
 -- feature, in degrees. Left out on purpose: street furniture, and businesses and public
--- services (schools, hospitals, hotels), which are in the places theme.
+-- services (schools, hospitals, hotels), which are in the places theme. Buildings of any class
+-- (`*`) are loaded, but only where no place with the same name is nearby.
 CREATE OR REPLACE TABLE feature_kind AS
 SELECT feature_type, unnest(classes) AS class, coalesce(kind, unnest(classes)) AS kind, reach
 FROM (VALUES
@@ -24,21 +25,39 @@ FROM (VALUES
     ('infrastructure', 'airport', 0.02, ['airport', 'airstrip', 'heliport', 'international_airport',
         'military_airport', 'municipal_airport', 'private_airport', 'regional_airport', 'seaplane_airport']),
     -- Usually one stop per side of the road.
-    ('infrastructure', NULL, 0.005, ['aerialway_station', 'bus_station', 'bus_stop', 'dam', 'ferry_terminal',
-        'motorway_junction', 'railway_halt', 'railway_station', 'subway_station', 'viewpoint'])
+    ('infrastructure', NULL, 0.005, ['aerialway_station', 'artwork', 'bus_station', 'bus_stop', 'dam',
+        'ferry_terminal', 'motorway_junction', 'pier', 'railway_halt', 'railway_station', 'subway_station',
+        'viewpoint']),
+    -- Railway bridges often carry the name of the line, every few hundred metres.
+    ('infrastructure', 'bridge', 0.02, ['bridge', 'movable', 'viaduct']),
+    ('infrastructure', 'tower', 0.005, ['bell_tower', 'communication_tower', 'defensive', 'lighting',
+        'monitoring', 'observation', 'radar', 'watchtower', 'water_tower']),
+    -- The parts of a hospital or a campus often share its name.
+    ('building', 'building', 0.001, ['*'])
 ) AS k(feature_type, kind, reach, classes);
 
 CREATE OR REPLACE TABLE feature_piece AS
-SELECT row_number() OVER (ORDER BY feature_type, id) AS num, f.*, k.kind, k.reach,
+SELECT row_number() OVER (ORDER BY f.feature_type, id) AS num, f.*, k.kind, k.reach,
        lower(f.names."primary") AS name_key, ST_Dimension(geometry) AS dimension,
        CASE ST_Dimension(geometry) WHEN 2 THEN ST_Area(geometry) WHEN 1 THEN ST_Length(geometry) ELSE 0 END AS size
 FROM (
     SELECT 'water' AS feature_type, * FROM in_water
     UNION ALL BY NAME SELECT 'land' AS feature_type, * FROM in_land
     UNION ALL BY NAME SELECT 'land_use' AS feature_type, * FROM in_land_use
-    UNION ALL BY NAME SELECT 'infrastructure' AS feature_type, * FROM in_infrastructure
+    UNION ALL BY NAME SELECT 'infrastructure' AS feature_type, * FROM in_infrastructure i
+    -- Most bridges carry the name of their road (80% in the Netherlands), which is loaded already.
+    WHERE class NOT IN ('bridge', 'movable', 'viaduct')
+       OR NOT EXISTS (SELECT 1 FROM geo_street s
+                      WHERE street_key(s.names['name']) = street_key(i.names."primary")
+                        AND ST_DWithin(s.geometry, i.geometry, 0.002))
+    UNION ALL BY NAME SELECT 'building' AS feature_type, * REPLACE (coalesce(class, 'yes') AS class)
+    FROM in_building b
+    -- Most named buildings are a business or public service that the places theme already has.
+    WHERE NOT EXISTS (SELECT 1 FROM geo_place p
+                      WHERE lower(p.names['name']) = lower(b.names."primary")
+                        AND ST_DWithin(p.geometry, b.geometry, 0.001))
 ) f
-JOIN feature_kind k USING (feature_type, class)
+JOIN feature_kind k ON k.feature_type = f.feature_type AND k.class IN (f.class, '*')
 WHERE f.names."primary" IS NOT NULL;
 
 -- Chains of nearby pieces with the same name are one feature: spread the lowest number

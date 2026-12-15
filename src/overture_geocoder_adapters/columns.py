@@ -32,4 +32,5 @@ COLUMNS = {
     "land": (["class", "names"], ["wikidata"]),
     "land_use": (["class", "names"], ["wikidata"]),
     "infrastructure": (["class", "names"], ["wikidata"]),
+    "building": (["names"], ["class", "subtype"]),
 }

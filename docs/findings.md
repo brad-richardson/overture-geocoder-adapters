@@ -91,7 +91,6 @@ without separators, and none of the three engines finds "東京都大田区西�
 - A division's curated label point is dropped when it also has an area. When Nominatim links a
   town to its municipality, only the municipality's id is returned.
 - Duplicates across sources with different ids are kept.
-- Bridges, towers, artwork and similar base theme features are not loaded. `features.sql` has the list.
 - A road number without letters, such as Japan's 246 or Ontario's 401, is skipped: in a search it
   looks like a house number. US numbers get their letters from the network ("I 80", "US 101").
 - A long river or road has one label point, so a river that crosses many towns belongs to only one.

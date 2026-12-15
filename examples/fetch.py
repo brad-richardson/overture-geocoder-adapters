@@ -56,3 +56,4 @@ fetch("place", "places", inside)
 fetch("segment", "transportation", f"subtype = 'road' AND {inside}")
 for ftype in ("water", "land", "land_use", "infrastructure"):
     fetch(ftype, "base", f'names."primary" IS NOT NULL AND {inside}')  # most have no name
+fetch("building", "buildings", f'names."primary" IS NOT NULL AND {inside}')
