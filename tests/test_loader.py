@@ -1,5 +1,6 @@
 import csv
 import json
+import sqlite3
 
 import duckdb
 import pytest
@@ -157,6 +158,15 @@ def test_pelias_hierarchy_comes_from_divisions(tmp_path, con):
     assert {str(x["wof:id"]) for x in extract} == {by_id[k]["id"] for k in "crv"}
     ids = con.execute(f"SELECT pelias_id, id FROM '{tmp_path / 'out' / 'division_ids.parquet'}'")
     assert {v: str(k) for k, v in ids.fetchall()} == {k: by_id[k]["id"] for k in "crv"}
+    # Reverse geocoding to a town reads only divisions with an area, each part of its own hierarchy.
+    db = sqlite3.connect(tmp_path / "out" / "sqlite" / "whosonfirst-data-overture.db")
+    found = {r[0]: json.loads(r[1]) for r in db.execute(
+        "SELECT placetype, body FROM geojson JOIN spr USING (id)")}  # fmt: skip
+    assert found.keys() == {"country", "region"}
+    region = found["region"]
+    assert region["geometry"]["type"] == "Polygon"
+    assert region["properties"]["wof:hierarchy"] == [
+        {"country_id": int(by_id["c"]["id"]), "region_id": int(by_id["r"]["id"])}]  # fmt: skip
 
 
 def test_pelias_learns_town_names_missing_from_divisions(tmp_path, con):

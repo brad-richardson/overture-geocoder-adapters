@@ -4,9 +4,10 @@
   "elasticsearch": {
     "settings": { "index": { "refresh_interval": "10s", "number_of_replicas": "0", "number_of_shards": "1" } }
   },
-  "api": { "services": { "libpostal": { "url": "http://libpostal:4400" }, "placeholder": { "url": "http://placeholder:4100" } } },
+  "api": { "services": { "libpostal": { "url": "http://libpostal:4400" }, "placeholder": { "url": "http://placeholder:4100" }, "pip": { "url": "http://pip:3102" } } },
   "imports": {
     "adminLookup": { "enabled": false },
-    "csv": { "datapath": "/data", "files": ["pelias.csv"] }
+    "csv": { "datapath": "/data", "files": ["pelias.csv"] },
+    "whosonfirst": { "datapath": "/data" }
   }
 }

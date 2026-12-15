@@ -35,7 +35,7 @@ curl 'http://127.0.0.1:4180/v1/search?text=Acme+Testladen+Schaan'
 ```
 
 `up` repeats the import every time. To restart a loaded stack, `docker start` its elasticsearch,
-libpostal, placeholder and api containers instead.
+libpostal, placeholder, pip and api containers instead.
 
 ### Photon, for search-as-you-type
 
@@ -112,8 +112,9 @@ Nominatim will not import again until you empty it.
 3. **`sql/nominatim.sql`** maps those records to Nominatim's input table. `docker/` then prepares
    the database and runs `nominatim import --continue load-data`.
 4. **`sql/hierarchy.sql`** and **`sql/pelias.sql`** work out which divisions contain each record
-   (divisions themselves use the hierarchy Overture publishes), then write a file for the standard CSV importer and one to build Placeholder, the Pelias service
-   that resolves town names.
+   (divisions themselves use the hierarchy Overture publishes), then write a file for the standard CSV importer, one to build Placeholder, the Pelias service
+   that resolves town names, and a small Who's On First database of division areas for its
+   point-in-polygon service.
 
 Sources can be GeoParquet paths or any DuckDB `query`, including
 [Postgres tables](#from-postgres). Any string id works; GERS ids are not required. Later sources
@@ -161,6 +162,23 @@ stretch of the right road:
 
 Pelias's `/search` often takes "Rutbeek, Enschede" for a street and a city, so use `/autocomplete` to
 look things up by name. Photon finds the features as well (99% in Liechtenstein), but not road numbers.
+
+### Which town is this point in?
+
+Nominatim answers this with `/reverse?zoom=10`. Pelias answers with `/v1/reverse?layers=coarse` or
+`layers=locality`, and falls back to the town when nothing else is within 1 km. Its stock
+point-in-polygon service reads the division areas we write, so it only finds towns that have an area:
+
+| Share of the land with a town area | |
+|---|---|
+| Netherlands | 100% (hamlets are points, inside villages) |
+| Japan | 100% |
+| Slovakia | 100%, as `localadmin`: ask for `layers=coarse`, not `locality` |
+| UK | 62%. Elsewhere the answer is the county |
+
+In the Netherlands it loads in under a second in 340 MB. For 1,663 random addresses it gave the same
+town, municipality, province and country as the search index. Town results are labelled
+`whosonfirst`, and `/v1/place` cannot look them up; `division_ids.parquet` maps their ids back.
 
 ### Harder countries
 

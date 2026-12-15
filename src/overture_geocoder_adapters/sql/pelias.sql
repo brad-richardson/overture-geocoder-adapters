@@ -150,9 +150,9 @@ best AS (
 SELECT division_id, list(city ORDER BY city) AS names
 FROM best WHERE division_id IS NOT NULL AND n >= 0.9 * total GROUP BY ALL;
 
--- Placeholder's build input: one Who's On First-style JSON object per line.
-CREATE OR REPLACE VIEW placeholder_rows AS
-SELECT to_json({
+-- Divisions as Who's On First properties. Placeholder's build input is one of these per line.
+CREATE OR REPLACE VIEW wof_division AS
+SELECT d.id, layer, is_area, geometry, coalesce(p.parents, MAP {}) AS parents, to_json({
     'wof:id': int_id('division/' || d.id), 'wof:name': d.names['name'], 'wof:placetype': l.layer,
     'wof:country': upper(country), 'iso:country': upper(country),
     'ne:iso_a2': CASE WHEN l.layer = 'country' THEN upper(country) END,
@@ -165,8 +165,23 @@ SELECT to_json({
         string_split(array_to_string(map_values(d.names), ';'), ';'), coalesce(ta.names, []))),
     'wof:hierarchy': [map_from_entries(list_transform(map_entries(coalesce(p.parents, MAP {})),
         lambda e: {'k': e.key || '_id', 'v': e.value[1].id::BIGINT}))]
-}) AS line
+}) AS properties
 FROM geo_division d JOIN division_layer l USING (id)
 LEFT JOIN record_key k ON k.feature_type = 'division' AND k.id = d.id
 LEFT JOIN contained p USING (divisions)
 LEFT JOIN town_alias ta ON ta.division_id = int_id('division/' || d.id)::VARCHAR;
+
+-- Pelias's point-in-polygon service reads whole Who's On First records. Unlike Placeholder it
+-- expects a division to be part of its own hierarchy.
+CREATE OR REPLACE VIEW wof_area AS
+SELECT int_id('division/' || id) AS id, layer, properties->>'wof:name' AS name,
+       (properties->>'geom:latitude')::DOUBLE AS lat, (properties->>'geom:longitude')::DOUBLE AS lon,
+       to_json({
+           'type': 'Feature', 'id': int_id('division/' || id),
+           'properties': json_merge_patch(properties, to_json({'wof:hierarchy': [map_concat(
+               map_from_entries(list_transform(map_entries(parents),
+                   lambda e: {'k': e.key || '_id', 'v': e.value[1].id::BIGINT})),
+               MAP {layer || '_id': int_id('division/' || id)::BIGINT})]})),
+           'geometry': ST_AsGeoJSON(geometry)::JSON
+       })::VARCHAR AS body
+FROM wof_division WHERE is_area;

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
+import sqlite3
 import tempfile
 import tomllib
 from importlib.resources import files
@@ -287,6 +289,22 @@ def _write_nominatim(con, config: dict, out: Path) -> dict:
     return {"rows": _summary(con, "nominatim_raw"), "id collisions resolved": rehashed}
 
 
+def _write_wof_sqlite(con, path: Path) -> None:
+    """The parts of a Who's On First database that Pelias's point-in-polygon service reads."""
+    path.parent.mkdir(exist_ok=True)
+    path.unlink(missing_ok=True)
+    with contextlib.closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE geojson (id INTEGER PRIMARY KEY, body TEXT, is_alt INTEGER)")
+        db.execute(
+            "CREATE TABLE spr (id INTEGER PRIMARY KEY, placetype TEXT, name TEXT, latitude REAL,"
+            " longitude REAL, is_deprecated INTEGER, is_superseded INTEGER)"
+        )
+        rows = con.execute("SELECT id, layer, name, lat, lon, body FROM wof_area")
+        while batch := rows.fetchmany(500):
+            db.executemany("INSERT INTO geojson VALUES (?, ?, 0)", [(r[0], r[5]) for r in batch])
+            db.executemany("INSERT INTO spr VALUES (?, ?, ?, ?, ?, 0, 0)", [r[:5] for r in batch])
+
+
 def _write_pelias(con, config: dict, out: Path) -> dict:
     options = config.get("pelias", {})
     layers = options.get("layers", {})
@@ -320,9 +338,10 @@ def _write_pelias(con, config: dict, out: Path) -> dict:
         ) TO {_quote(str(out / "pelias.csv"))} (HEADER)"""
     )
     con.execute(
-        f"""COPY placeholder_rows TO {_quote(str(out / "wof.extract"))}
+        f"""COPY (SELECT properties FROM wof_division) TO {_quote(str(out / "wof.extract"))}
             (FORMAT csv, HEADER false, QUOTE '', ESCAPE '', DELIMITER '\x01')"""
     )
+    _write_wof_sqlite(con, out / "sqlite" / "whosonfirst-data-overture.db")
     # Placeholder cannot return our ids, so callers need this to recover them.
     con.execute(
         f"""COPY (SELECT int_id('division/' || id) AS pelias_id, source, id FROM geo_division)

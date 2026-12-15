@@ -36,6 +36,10 @@ services:
     environment: { PLACEHOLDER_DATA: /data, PORT: 4100 }
     volumes: ["${LOAD:-./build}/pelias.json:/code/pelias.json:ro", "placeholder:/data"]
     depends_on: { placeholder-build: { condition: service_completed_successfully } }
+  pip:   # which town, county or country is this point in?
+    image: pelias/pip-service:master
+    environment: { PORT: 3102 }
+    volumes: ["${LOAD:-./build}/pelias.json:/code/pelias.json:ro", "${LOAD:-./build}:/data:ro"]
   libpostal:
     image: pelias/libpostal-service
   api:
@@ -47,6 +51,7 @@ services:
       import: { condition: service_completed_successfully }
       libpostal: { condition: service_started }
       placeholder: { condition: service_started }
+      pip: { condition: service_started }
 volumes:
   index:
   placeholder:

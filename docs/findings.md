@@ -25,6 +25,7 @@ far fewer workarounds than Nominatim.
 |---|---|---|
 | Placeholder only takes integer ids and labels every town `whosonfirst` | Hash division ids; write `division_ids.parquet` to map them back. **Town results carry the wrong source** | String ids and a configurable source |
 | Placeholder's build input is undocumented Who's On First JSON | Write that JSON from Overture divisions | A documented input format |
+| The point-in-polygon service reads only a Who's On First SQLite database, and the API labels its answers `whosonfirst` | Write the two tables it reads (`geojson`, `spr`). **Town results from reverse geocoding carry the wrong source, and `/v1/place` cannot find them** | A documented input and a configurable source |
 | The CSV importer has no unit field, though the Pelias data model does | Units are dropped (2.0M Dutch addresses have one). Slovak "18717/171" is also read as unit 18717, so it finds nothing | Pass `unit` through |
 
 Without Placeholder, Pelias ignores the town when it ranks addresses, so repeated street names tie.
