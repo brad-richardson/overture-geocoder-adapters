@@ -36,7 +36,7 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 | Feature | Nominatim | Pelias | Photon | In Overture today | Missing, and why |
 |---|---|---|---|---|---|
 | Nearest address, street or place | Yes | Yes | Not tested | Yes | |
-| Town for a point | Yes | Partial | Not tested | Partial: divisions include town areas, but some towns are only points | Pelias finds only towns with an area. They cover all the land in the Netherlands, Japan and Slovakia, but in the UK only 21,928 of 50,183 localities have one (869 of 1,589 towns, 1,660 of 20,702 hamlets), so 38% of the land gets just a county. Nominatim works out towns itself. Pelias labels its results `whosonfirst` |
+| Town for a point | Yes | Partial | Not tested | Partial: divisions include town areas, but some towns are only points | Pelias finds only towns with an area. They cover all the land in the Netherlands, Japan and Slovakia, but in the UK only 21,928 of 50,183 localities have one (869 of 1,589 towns, 1,660 of 20,702 hamlets), and 12,558 of those areas are parishes or communities typed as localities, so central Cardiff is "Castle". See [findings.md](findings.md). Nominatim works out towns itself. Pelias labels its results `whosonfirst` |
 | Town, county and country of each result | Yes | Yes | Yes | Yes | |
 
 ## Running a service

@@ -82,6 +82,12 @@ without separators, and none of the three engines finds "東京都大田区西�
   names. Between 23% and 52% of the base records for schools, campsites, golf courses and stadiums
   have a place with the same name nearby. Parks are loaded from both, so some appear twice.
 - Municipalities can be `region` divisions, so admin levels need per-country settings.
+- In the UK, 28,255 of 50,183 localities are points only, including Cardiff, Swindon and most towns.
+  Another 12,558 localities have no class but do have an area. They appear to be parishes, Welsh
+  communities and Northern Irish townlands ("Chard Town", "Castle" in central Cardiff), which would
+  fit `localadmin` better. Towns are not linked to these areas: of 720 point-only towns, 159 lie in
+  one and 74 nearly share its name, and Cardiff, Swindon and Birmingham lie in a council area of the
+  same name typed `county`. Reverse geocoding in Pelias therefore answers "Castle" in central Cardiff.
 
 ## Not handled yet
 
