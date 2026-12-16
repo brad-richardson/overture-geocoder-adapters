@@ -48,7 +48,7 @@ curl 'http://127.0.0.1:2322/api?q=acme+tesl'             # half a name, or a typ
 ```
 
 For another Nominatim, set `NOMINATIM` to its compose project name, plus `PROJECT` and `PORT`. After
-re-importing Nominatim, run `down -v` here as well. Results carry the original id in `extra`.
+re-importing or [updating](#updating-to-a-new-release) Nominatim, run `down -v` here as well. Results carry the original id in `extra`.
 
 ### From Postgres
 
@@ -135,6 +135,69 @@ empty folder there for each database and set `DATA` to its absolute path, and po
 (the build keeps its temporary files next to the output). `down -v` does not delete a `DATA` folder, and
 Nominatim will not import again until you empty it. If an import stops after indexing, starting it again
 keeps the index and carries on from the category phrases.
+
+### Updating to a new release
+
+Build the new release as usual, then keep only what changed since the build the geocoder was
+loaded from. Keep each build folder until the next update.
+
+```bash
+uv run overture-geocoder-adapters build examples/netherlands.toml --out build-nl-2
+uv run overture-geocoder-adapters diff build-nl build-nl-2 --out changes-nl
+```
+
+Records are matched by the geocoder's id for them, which comes from each source's own id, so the diff
+works for any source. Overture keeps its ids stable between releases, which keeps it small. It also
+covers records that change because something else did, such as a place whose town was renamed.
+
+Nominatim restarts for a few seconds to mount the diff, then applies it while answering searches, as
+it does with OpenStreetMap changes:
+
+```bash
+LOAD=./build-nl-2 CHANGES=./changes-nl docker compose -p nominatim-nl up -d   # mounts the diff
+docker compose -p nominatim-nl exec nominatim /opt/loader/update.sh
+```
+
+Pelias takes new and changed records through its importer, and deletions as one request:
+
+```bash
+export PROJECT=pelias-nl LOAD=./build-nl-2 CHANGES=./changes-nl
+docker compose -f compose.pelias.yml run --rm --no-deps import
+docker compose -f compose.pelias.yml exec -T elasticsearch curl -s -XPOST localhost:9200/_bulk \
+    -H 'Content-Type: application/x-ndjson' --data-binary @- < changes-nl/delete.ndjson
+# Only if the diff says wof.extract changed: rebuild the town lookups from the new build.
+docker compose -f compose.pelias.yml up -d --no-deps --force-recreate placeholder-build
+docker compose -f compose.pelias.yml up -d --no-deps --force-recreate placeholder pip api
+```
+
+Photon follows Nominatim: `curl 127.0.0.1:2322/nominatim-update` after Nominatim's update.
+**Photon 1.3.0 does not delete places in an update**, because of a bug
+([docs/gaps.md](docs/gaps.md#geocoders)), so new and changed places arrive but removed ones stay
+searchable. Until that is fixed, import Photon again from the updated Nominatim
+(`down -v`, then `up -d`).
+
+From Overture 2026-10-21.0 to 2026-11-18.0:
+
+| Slovakia | Nominatim | Pelias |
+|---|---|---|
+| Records in the new build | 2,119,519 | 1,937,128 |
+| Added, changed, removed | 8,883, 95,347, 5,692 | 6,772, 92,068, 3,786 |
+| Build, then diff | 30 s, then 10 s | 40 s, then 16 s |
+| Full import | 7 minutes | 2 minutes |
+| Applying the diff | 1 minute 46 s | 23 s |
+
+Nominatim used 12 threads. Most of an update's time goes on indexing the changed places again.
+
+In Liechtenstein, the updated Pelias index was identical to a fresh import of the new release, all
+17,099 records. The updated Nominatim had the same records with the same names, addresses and
+geometry; 80 of 19,122 kept an older nearest street or postcode where they had none of their own,
+as Nominatim does with OpenStreetMap updates. 967 of 1,000 searches gave the same first answer as a
+fresh import; most of the rest are street names found in several towns, where Nominatim breaks the
+tie differently.
+
+In Slovakia, three quarters of the places that changed (67,429 of 90,745) changed only their
+confidence. Overture's own changelog leaves confidence out, so it is not a substitute for comparing
+builds.
 
 ## How it works
 

@@ -94,7 +94,7 @@ shape AS (
     SELECT first, list(id ORDER BY pos) AS pieces,
            CASE WHEN count(*) FILTER (is_best) = 1 OR max(dimension) FILTER (is_best) = 0 THEN NULL
                 WHEN max(worth) = 2 THEN ST_Union_Agg(geometry) FILTER (is_best)
-                ELSE ST_LineMerge(ST_Collect(list(geometry) FILTER (is_best))) END AS merged
+                ELSE ST_LineMerge(ST_Collect(list(geometry ORDER BY pos) FILTER (is_best))) END AS merged
     FROM used GROUP BY first
 )
 SELECT u.id, u.source, u.feature_type, u.kind, u.class, name_map(u.names) AS names, u.wikidata, s.pieces,

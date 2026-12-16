@@ -21,7 +21,7 @@ WITH one AS (
     SELECT s.divisions, p.layer, p.parent FROM geo_division_set s JOIN division_parent p USING (num)
     QUALIFY row_number() OVER (PARTITION BY s.divisions, p.layer ORDER BY s.num) = 1
 )
-SELECT divisions, map_from_entries(list({'k': layer, 'v': [parent]})) AS parents
+SELECT divisions, map_from_entries(list({'k': layer, 'v': [parent]} ORDER BY layer)) AS parents
 FROM one GROUP BY ALL;
 
 -- Many towns are only points in Overture, so containment alone misses them. Most

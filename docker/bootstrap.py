@@ -47,31 +47,43 @@ COPY staging FROM STDIN (FORMAT csv, HEADER);
 HSTORE = "(SELECT hstore(array_agg(key), array_agg(value)) FROM jsonb_each_text({}))"
 
 
-def main() -> None:
+def config() -> Configuration:
     if (NOMINATIM_VERSION.major, NOMINATIM_VERSION.minor) != (5, 3):
         sys.exit(f"written for Nominatim 5.3, found {NOMINATIM_VERSION}: check INPUT_TABLES")
-    config = Configuration(Path(os.environ["PROJECT_DIR"]))
-    dsn = config.get_libpq_dsn()
-    country_info.setup_country_config(config)
-    country_info.setup_country_tables(dsn, config.lib_dir.data)
+    return Configuration(Path(os.environ["PROJECT_DIR"]))
 
+
+def copy_into_place(cur, path: str) -> int:
+    """Insert the rows of a place.csv into `place`. Returns how many the file had."""
     create, copy = LOAD.strip().rsplit("\n", 1)
+    cur.execute(create)
+    with cur.copy(copy) as out, open(path, "rb") as src:
+        while chunk := src.read(1 << 20):
+            out.write(chunk)
+    cur.execute("SELECT count(*) FROM staging")
+    count = cur.fetchone()[0]
+    cur.execute(
+        f"""INSERT INTO place
+            SELECT osm_type, osm_id, class, type, admin_level, {HSTORE.format("name")},
+                   {HSTORE.format("address")}, {HSTORE.format("extratags")},
+                   ST_SetSRID(geometry::geometry, 4326)
+            FROM staging"""
+    )
+    cur.execute("DROP TABLE staging")
+    return count
+
+
+def main() -> None:
+    cfg = config()
+    dsn = cfg.get_libpq_dsn()
+    country_info.setup_country_config(cfg)
+    country_info.setup_country_tables(dsn, cfg.lib_dir.data)
     with connect(dsn) as conn, conn.cursor() as cur:
         cur.execute(INPUT_TABLES)
-        cur.execute(create)
-        with cur.copy(copy) as out, open(sys.argv[1], "rb") as src:
-            while chunk := src.read(1 << 20):
-                out.write(chunk)
-        cur.execute(
-            f"""INSERT INTO place
-                SELECT osm_type, osm_id, class, type, admin_level, {HSTORE.format("name")},
-                       {HSTORE.format("address")}, {HSTORE.format("extratags")},
-                       ST_SetSRID(geometry::geometry, 4326)
-                FROM staging"""
-        )
-        print(f"loaded {cur.rowcount} rows into place")
+        print(f"loaded {copy_into_place(cur, sys.argv[1])} rows into place")
         conn.commit()
-    SetupAll()._setup_tables(config, reverse_only=False)
+    SetupAll()._setup_tables(cfg, reverse_only=False)
 
 
-main()
+if __name__ == "__main__":
+    main()
