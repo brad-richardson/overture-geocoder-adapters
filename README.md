@@ -84,6 +84,35 @@ FROM crm.shops;
 The Netherlands gives the same output from Postgres tables as from files. Reading 14 million rows adds
 roughly half a minute to each build.
 
+### Addresses from OpenStreetMap where Overture has none
+
+Overture has no addresses for the UK, Ireland, Sweden, Bavaria and several other places
+([docs/gaps.md](docs/gaps.md)). An address source can read an OpenStreetMap extract instead of
+Overture files, and fill only the gaps:
+
+```toml
+[[source]]
+name = "openstreetmap"
+type = "address"
+osm = "../data/bayern-latest.osm.pbf"    # any Geofabrik-style .osm.pbf
+fill_only = true    # dropped wherever another address source has an address within about 100 m
+country = "DE"      # for addresses without addr:country
+```
+
+DuckDB reads the OSM file directly and turns `addr:*` tags into Overture's address columns; nothing
+is converted to or from PBF. Buildings get a point from their outline, "88;90" becomes two
+addresses, `addr:place` stands in for the street in villages, and a shop and its building carrying
+the same address count once.
+
+**The output then contains OpenStreetMap data.** The build says so: the result falls under the
+[ODbL](https://www.openstreetmap.org/copyright), and must credit © OpenStreetMap contributors.
+
+In Lower Franconia, the Bavarian corner next to Hesse and Thuringia, Overture has 423,879
+addresses outside Bavaria and none inside. The OSM extract adds 262,137 Bavarian addresses; 546
+near an Overture address were dropped, most of them over the border. Nominatim found 99.4% of 500
+sampled OSM addresses first ("Brettreichstraße 11, 97074 Würzburg"), and 99.0% of 200 Overture
+ones. Reading the OSM file added 8 seconds to the build.
+
 ### A whole country
 
 ```bash

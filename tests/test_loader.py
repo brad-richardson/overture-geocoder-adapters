@@ -1,11 +1,15 @@
 import csv
 import json
 import sqlite3
+from pathlib import Path
 
 import duckdb
 import pytest
 
 from overture_geocoder_adapters.loader import SchemaError, build, nominatim_id
+
+# addresses.osm.pbf is addresses.osm, converted with: osmium cat addresses.osm -o addresses.osm.pbf
+DATA = Path(__file__).parent / "data"
 
 
 @pytest.fixture
@@ -410,3 +414,32 @@ def test_roads_are_found_by_number(tmp_path, con):
     assert found.keys() == {"de#A40", "us", "us#I80", "county", "bare"}
     assert (found["de#A40"]["name"], found["de#A40"]["name_json"]) == ("A 40", '["A40"]')
     assert json.loads(found["us#I80"]["addendum_json_overture"])["id"] == "us"
+
+
+def test_osm_addresses_fill_cells_other_sources_leave_empty(tmp_path, con):
+    write(con, tmp_path / "a.parquet", """SELECT 'ov' AS id, '6' AS number, 'Covered Lane' AS street,
+        ST_Point(-1.999, 51.001) AS geometry""")  # fmt: skip
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        '[[source]]\nname = "overture"\ntype = "address"\npath = "a.parquet"\n'
+        f'[[source]]\nname = "openstreetmap"\ntype = "address"\nosm = "{DATA / "addresses.osm.pbf"}"\n'
+        'fill_only = true\ncountry = "GB"\n'
+    )
+    summary = build(cfg, tmp_path / "out")
+    found = {k: json.loads(v["address"]) for k, v in rows(tmp_path / "out").items()}
+    assert found.keys() == {"ov", "n1", "n2#1", "n2#2", "n3", "w20", "r30"}
+    assert found["n1"] == {"housenumber": "21", "place": "Ringwood Avenue", "postcode": "DT1 1AA",
+                           "city": "Dorchester", "country": "gb"}  # fmt: skip
+    assert (found["n2#1"]["housenumber"], found["n2#2"]["housenumber"]) == ("88", "90")
+    assert found["n3"]["place"] == "Little Puddle"
+    assert found["w20"]["place"] == 'Quay "Road"'
+    assert found["r30"]["place"] == "Castle Street"
+    assert summary["openstreetmap/address dropped as covered"] == 1
+    assert "ODbL" in summary["licence"]
+
+
+def test_osm_needs_an_address_source(tmp_path):
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[[source]]\nname = "o"\ntype = "place"\nosm = "x.osm"\n')
+    with pytest.raises(SchemaError, match="only give addresses"):
+        build(cfg, tmp_path / "out")

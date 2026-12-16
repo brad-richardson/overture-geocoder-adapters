@@ -22,5 +22,5 @@ def main() -> int:
     for source, ftype, n in result.pop("rows"):
         print(f"{source:<16}{ftype:<12}{n:>12,}")
     for label, value in result.items():
-        print(f"{label}: {value:,}")
+        print(f"{label}: {value:,}" if isinstance(value, int) else f"{label}: {value}")
     return 0

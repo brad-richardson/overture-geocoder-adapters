@@ -17,6 +17,10 @@ from .schema import TYPES
 
 # Nominatim ids are integers that also travel through JSON, so stay within 2**53.
 ID_BITS = 53
+# A fill_only source is dropped wherever a regular source of the same type has a feature
+# within about 100 m: in the same or a neighbouring cell of this size, in degrees.
+FILL_CELL = 0.001
+
 DEFAULT_LEVELS = {
     "country": 2, "dependency": 2, "macroregion": 3, "region": 4, "macrocounty": 5,
     "county": 6, "localadmin": 7, "locality": 8, "borough": 9, "macrohood": 9,
@@ -57,14 +61,31 @@ def _quote(value: str) -> str:
 
 
 def _relation(src: dict, base: Path) -> str:
-    if ("path" in src) == ("query" in src):
-        raise SchemaError(f"source {src.get('name')!r}: give exactly one of 'path' or 'query'")
+    if sum(k in src for k in ("path", "query", "osm")) != 1:
+        raise SchemaError(
+            f"source {src.get('name')!r}: give exactly one of 'path', 'query' or 'osm'"
+        )
     if "query" in src:
         return f"({src['query']})"
-    path = src["path"]
+    if "osm" in src:
+        if src["type"] != "address":
+            raise SchemaError(f"source {src['name']!r}: 'osm' can only give addresses so far")
+        country = src.get("country")
+        if country is not None and not re.fullmatch("[A-Za-z]{2}", country):
+            raise SchemaError(f"source {src['name']!r}: country must be a two-letter code")
+        sql = (
+            _sql("osm_address.sql")
+            .replace("{path}", _quote(_local(src["osm"], base)))
+            .replace("{country}", _quote(country) if country else "NULL")
+        )
+        return f"({sql})"
+    return f"read_parquet({_quote(_local(src['path'], base))})"
+
+
+def _local(path: str, base: Path) -> str:
     if "://" not in path and not Path(path).is_absolute():
         path = str(base / path)
-    return f"read_parquet({_quote(path)})"
+    return path
 
 
 def _from_json(column: str, type_: str) -> str:
@@ -164,6 +185,7 @@ def _load_type(con, ftype: str, sources: list[dict], base: Path) -> list[str]:
         parts.append(f"SELECT * FROM {tmp}")
     if errors:
         return errors
+    _drop_covered(con, ftype, sources)
     if parts:
         con.execute(
             f"CREATE TABLE in_{ftype} AS SELECT * EXCLUDE (rank) FROM ({' UNION ALL '.join(parts)})"
@@ -173,6 +195,31 @@ def _load_type(con, ftype: str, sources: list[dict], base: Path) -> list[str]:
         cols = ", ".join(f'"{c}" {t}' for c, t in columns.items())
         con.execute(f"CREATE TABLE in_{ftype} ({cols}, geometry GEOMETRY, source VARCHAR)")
     return []
+
+
+def _drop_covered(con, ftype: str, sources: list[dict]) -> None:
+    """Keep fill_only sources only where no regular source has a feature nearby."""
+    fill = [r for r, s in enumerate(sources) if s.get("fill_only")]
+    regular = [r for r, s in enumerate(sources) if not s.get("fill_only")]
+    if not fill:
+        return
+    x = f"floor(ST_XMin(geometry) / {FILL_CELL})::BIGINT"
+    y = f"floor(ST_YMin(geometry) / {FILL_CELL})::BIGINT"
+    near = " UNION ".join(
+        f"SELECT DISTINCT {x} + dx AS x, {y} + dy AS y FROM src_{ftype}_{r},"
+        " range(-1, 2) a(dx), range(-1, 2) b(dy)"
+        for r in regular
+    )
+    for r in fill:
+        tmp = f"src_{ftype}_{r}"
+        before = con.execute(f"SELECT count(*) FROM {tmp}").fetchone()[0]
+        if near:
+            con.execute(f"DELETE FROM {tmp} WHERE ({x}, {y}) IN (SELECT x, y FROM ({near}))")
+        after = con.execute(f"SELECT count(*) FROM {tmp}").fetchone()[0]
+        con.execute(
+            "INSERT INTO fill_report VALUES (?, ?, ?, ?)",
+            [sources[r]["name"], ftype, after, before - after],
+        )
 
 
 def _assign_ids(con) -> int:
@@ -220,6 +267,9 @@ def _run(con, config: dict, config_path: Path, out: Path, target: str) -> dict:
     sources = config["source"]
     con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;")
     con.execute("SET s3_region = 'us-west-2'")
+    con.execute(
+        "CREATE TABLE fill_report (source VARCHAR, feature_type VARCHAR, kept BIGINT, dropped BIGINT)"
+    )
     for statement in config.get("setup", []):  # e.g. attach a Postgres database
         try:
             con.execute(statement)
@@ -240,7 +290,16 @@ def _run(con, config: dict, config_path: Path, out: Path, target: str) -> dict:
     con.execute(_sql("profile.sql"))
     con.execute(_sql("features.sql"))
     out.mkdir(parents=True, exist_ok=True)
-    return TARGETS[target](con, config, out, config_path.parent)
+    summary = TARGETS[target](con, config, out, config_path.parent)
+    for name, ftype, kept, dropped in con.execute("SELECT * FROM fill_report").fetchall():
+        summary[f"{name}/{ftype} kept where no other source has any"] = kept
+        summary[f"{name}/{ftype} dropped as covered"] = dropped
+    if any("osm" in s for s in sources):
+        summary["licence"] = (
+            "includes OpenStreetMap data: credit © OpenStreetMap contributors, and the database"
+            " falls under the ODbL (openstreetmap.org/copyright)"
+        )
+    return summary
 
 
 def _per_country(con, table: str, column: str, default: dict, overrides: dict) -> None:
