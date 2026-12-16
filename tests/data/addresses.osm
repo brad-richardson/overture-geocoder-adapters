@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="test">
+  <node id="1" lat="50.700" lon="-2.400" version="1"><tag k="addr:housenumber" v="21"/>
+    <tag k="addr:street" v="Ringwood Avenue"/><tag k="addr:postcode" v="DT1 1AA"/>
+    <tag k="addr:city" v="Dorchester"/></node>
+  <node id="2" lat="50.700" lon="-2.401" version="1"><tag k="addr:housenumber" v="88;90, 92"/>
+    <tag k="addr:street" v="Ringwood Avenue"/></node>
+  <node id="3" lat="50.800" lon="-2.300" version="1"><tag k="addr:housenumber" v="4"/>
+    <tag k="addr:place" v="Little Puddle"/></node>
+  <node id="4" lat="51.000" lon="-2.000" version="1"><tag k="addr:housenumber" v="5"/>
+    <tag k="addr:street" v="Covered Lane"/></node>
+  <node id="5" lat="50.900" lon="-2.300" version="1"><tag k="name" v="No address"/>
+    <tag k="amenity" v="pub"/></node>
+  <node id="10" lat="50.600" lon="-2.200" version="1"/>
+  <node id="11" lat="50.600" lon="-2.199" version="1"/>
+  <node id="12" lat="50.601" lon="-2.199" version="1"/>
+  <node id="13" lat="50.601" lon="-2.200" version="1"/>
+  <way id="20" version="1"><nd ref="10"/><nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="10"/>
+    <tag k="building" v="house"/><tag k="addr:housenumber" v="7"/>
+    <tag k="addr:street" v="Quay &quot;Road&quot;"/></way>
+  <node id="14" lat="50.500" lon="-2.100" version="1"/>
+  <node id="15" lat="50.500" lon="-2.098" version="1"/>
+  <node id="16" lat="50.502" lon="-2.098" version="1"/>
+  <node id="17" lat="50.502" lon="-2.100" version="1"/>
+  <way id="21" version="1"><nd ref="14"/><nd ref="15"/><nd ref="16"/><nd ref="17"/><nd ref="14"/></way>
+  <relation id="30" version="1"><member type="way" ref="21" role="outer"/>
+    <tag k="type" v="multipolygon"/><tag k="building" v="yes"/>
+    <tag k="addr:housenumber" v="1"/><tag k="addr:street" v="Castle Street"/></relation>
+</osm>
