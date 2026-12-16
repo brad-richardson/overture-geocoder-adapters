@@ -463,3 +463,26 @@ def test_osm_needs_an_address_source(tmp_path):
     cfg.write_text('[[source]]\nname = "o"\ntype = "place"\nosm = "x.osm"\n')
     with pytest.raises(SchemaError, match="only give addresses"):
         build(cfg, tmp_path / "out")
+
+
+def test_address_names_get_ordinary_capitals(tmp_path, con):
+    write(
+        con,
+        tmp_path / "a.parquet",
+        """SELECT id, '1' AS number, street, [{'value': town}] AS address_levels, country,
+        ST_Point(9.5, 47.1) AS geometry FROM (VALUES
+        ('it', 'VIA DELL''ORTO', 'ROMA', 'IT'), ('mx', 'CALLE 5 DE MAYO', 'PUEBLA', 'MX'),
+        ('us', 'HANCOCK ELM Street', 'Dallas', 'US'), ('us-route', 'SW 18TH PL', 'Miami', 'US'),
+        ('fr', 'route d''amanzé', 'Mâcon', 'FR'), ('roman', 'VIA XX SETTEMBRE', 'Roma', 'IT'),
+        ('none', 'CALLE NINGUNO', 'PUEBLA', 'MX'), ('code', 'UYCALDS_SN_003', 'Canelones', 'UY'),
+        ('clean', 'EMS T34C Lane', 'Warsaw', 'US')) t(id, street, town, country)""",
+    )
+    build(config(tmp_path, ("m", "address", "a.parquet")), tmp_path / "out")
+    found = {k: json.loads(v["address"]) for k, v in rows(tmp_path / "out").items()}
+    named = {k: a.get("street", a.get("place")) for k, a in found.items()}
+    assert named == {
+        "it": "Via dell'Orto", "mx": "Calle 5 de Mayo", "us": "Hancock Elm Street",
+        "us-route": "SW 18th Pl", "fr": "Route d'Amanzé", "roman": "Via XX Settembre",
+        "none": "Puebla", "code": "Canelones", "clean": "EMS T34C Lane",
+    }  # fmt: skip
+    assert found["it"]["city"] == "Roma"
