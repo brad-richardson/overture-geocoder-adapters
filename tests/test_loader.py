@@ -138,6 +138,25 @@ def test_category_phrases_find_every_kind_below_them(tmp_path, con):
     assert not any(t == "grocery_store" and p.startswith("restaurant") for p, t, _, _ in phrases)
 
 
+def test_pelias_filters_by_every_category_above_a_place(tmp_path, con):
+    write(con, tmp_path / "p.parquet", """SELECT * FROM (VALUES
+        ('pizza', 'restaurant',
+         {'primary': 'pizza_restaurant', 'hierarchy': ['food_and_drink', 'restaurant', 'pizza_restaurant']}),
+        ('bakery', 'casual_eatery',
+         {'primary': 'bakery', 'hierarchy': ['food_and_drink', 'bakery']}),
+        ('old', 'bank', NULL), ('none', NULL, NULL)) t(id, basic_category, taxonomy),
+        LATERAL (SELECT {'primary': id} AS names, ST_Point(9.5, 47.1) AS geometry)""")  # fmt: skip
+    build(config(tmp_path, ("m", "place", "p.parquet")), tmp_path / "out", "pelias")
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        found = {r["id"]: r["category_json"] for r in csv.DictReader(f) if r["layer"] == "venue"}
+    assert {k: json.loads(v) if v else None for k, v in found.items()} == {
+        "pizza": ["food_and_drink", "restaurant", "pizza_restaurant"],
+        "bakery": ["food_and_drink", "bakery", "casual_eatery"],
+        "old": ["bank"],
+        "none": [],
+    }
+
+
 def test_address_without_matching_road_keeps_its_street_name(tmp_path, con):
     write(con, tmp_path / "s.parquet", """SELECT 'r' AS id, 'residential' AS class,
         {'primary': 'Sankt Georg-Strasse'} AS names,
@@ -350,7 +369,8 @@ def test_pieces_of_a_river_become_one_feature(tmp_path, con):
     assert ids["a"] == ids["b"] == ids["c"] == ids["bank"] != ids["far"]
     build(cfg, tmp_path / "pel", "pelias")
     with open(tmp_path / "pel" / "pelias.csv", newline="") as f:
-        assert {r["id"]: r["category"] for r in csv.DictReader(f)} == {"b": "river", "far": "river"}
+        found = {r["id"]: json.loads(r["category_json"]) for r in csv.DictReader(f)}
+    assert found == {"b": ["waterway", "river"], "far": ["waterway", "river"]}
 
 
 def test_named_features_use_tags_nominatim_knows(tmp_path, con):

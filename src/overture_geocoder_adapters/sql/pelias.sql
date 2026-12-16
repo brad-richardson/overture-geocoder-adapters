@@ -72,10 +72,15 @@ CREATE OR REPLACE MACRO aliases(names) AS list_distinct(list_concat(
     [names['name']], string_split(names['alt_name'], ';'), string_split(names['short_name'], ';'),
     string_split(names['official_name'], ';')));
 
+-- Pelias filters by any of a record's categories. Keeps the order, drops repeats and the
+-- placeholders for no category ("yes" is a building without a class).
+CREATE OR REPLACE MACRO categories(l) AS
+    list_filter(l, lambda c, i: list_position(l, c) = i AND c NOT IN ('unknown', 'yes'));
+
 CREATE OR REPLACE VIEW pelias_rows AS
 WITH division AS (
     SELECT d.source, l.layer, d.id, 'division' AS feature_type, names,
-           NULL AS housenumber, NULL AS street, NULL AS postcode, NULL AS category,
+           NULL AS housenumber, NULL AS street, NULL AS postcode, NULL::VARCHAR[] AS categories,
            greatest(population, 1) AS popularity, label_point AS point, NULL::VARCHAR AS part
     FROM geo_division d JOIN division_layer l USING (id)
 ),
@@ -104,7 +109,9 @@ road AS (
         ORDER BY ref LIKE '% %' DESC, ST_Length(geometry) DESC, s.id) = 1
 ),
 feature AS (
-    SELECT source, 'venue', id, feature_type, names, NULL, NULL, NULL, class, 1000::BIGINT, label_point, NULL
+    -- A river is also a waterway, a bell tower a tower.
+    SELECT source, 'venue', id, feature_type, names, NULL, NULL, NULL, categories([kind, class]),
+           1000::BIGINT, label_point, NULL
     FROM geo_feature
 ),
 address AS (
@@ -114,7 +121,10 @@ address AS (
     FROM geo_address
 ),
 venue AS (
-    SELECT source, 'venue', id, 'place', names, NULL, NULL, postcode, category,
+    -- Every level of the taxonomy, so that categories=restaurant also finds pizza restaurants.
+    -- The broad category stays too, for callers that filter by it.
+    SELECT source, 'venue', id, 'place', names, NULL, NULL, postcode,
+           categories(list_append(kinds, category)),
            greatest((confidence * 1000)::BIGINT, 1), geometry, NULL
     FROM geo_place
 ),
