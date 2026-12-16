@@ -38,3 +38,7 @@ path = "../data/nl/land_use.parquet"
 name = "overture"
 type = "infrastructure"
 path = "../data/nl/infrastructure.parquet"
+[[source]]
+name = "overture"
+type = "building"
+path = "../data/nl/building.parquet"

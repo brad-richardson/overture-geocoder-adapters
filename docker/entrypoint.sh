@@ -23,6 +23,8 @@ if [ ! -f "$done_marker" ]; then
   as_nominatim "$(head -1 "$(command -v nominatim)" | cut -c3-)" /opt/loader/bootstrap.py /load/place.csv
   as_nominatim nominatim import --continue load-data --offline --threads "${THREADS:-4}"
   as_nominatim nominatim index --threads "${THREADS:-4}"
+  # "restaurant in Vaduz": phrases for the categories in this load
+  [ ! -f /load/phrases.csv ] || as_nominatim nominatim special-phrases --import-from-csv /load/phrases.csv
   as_nominatim nominatim admin --check-database || echo "check-database reported problems (see above)"
   service postgresql stop
   touch "$done_marker"

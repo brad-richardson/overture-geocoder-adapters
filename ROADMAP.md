@@ -4,17 +4,22 @@ What we would improve next, in rough order. This is a prototype: nothing here is
 
 ## Next
 
-1. **Category search in Nominatim.** "Restaurant in Vaduz" finds nothing. Nominatim needs a list of
-   phrases per category, which could be generated from Overture's basic categories (275 occur in the
-   Netherlands).
-2. **Addresses from places.** The UK has no addresses, but about 2.5M of its places start with a house
-   number, such as "21 Ringwood Avenue".
+1. **OSM addresses where Overture has none, as an option.** The UK, India, South Korea, Sweden,
+   Ireland, Turkey and Indonesia have no Overture addresses, and Bavaria is missing from Germany.
+   DuckDB reads OSM files directly, so OSM addresses could be another source, used only in areas
+   without Overture address coverage. The result would fall under OSM's licence (ODbL), which the
+   option has to make clear. Guessing addresses from place names ("21 Ringwood Avenue") is the
+   fallback.
+2. **Incremental updates.** Every change is a full re-import today: about an hour for Nominatim in
+   the Netherlands. Overture keeps GERS ids stable between releases and publishes a changelog of
+   added, changed and removed ids with each one, so a release could be applied as a diff. Private
+   data needs its own way to detect changes. Nominatim updates records through its `place` table,
+   Pelias by id in Elasticsearch, and Photon can follow a Nominatim database. Needs a design first.
+3. **Category search in Pelias.** Pelias can filter by category, but it gets only Overture's broad
+   category. Giving it the detailed one and its parents would match what Nominatim now does.
 
-## Needs a design first
+## Later
 
-3. **Incremental updates.** Every change is a full re-import today: about an hour for Nominatim in
-   the Netherlands. The open questions are how to detect changes between releases or in private
-   data, and how each geocoder applies them.
 4. **Larger areas.** The largest run so far is Japan in Pelias (22.9M records). Next would be
    Germany or France, then a continent.
 5. **Better ranking.** Overture's confidence and population do not affect Nominatim's ranking.

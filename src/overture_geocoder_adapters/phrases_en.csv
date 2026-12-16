@@ -1,0 +1,18 @@
+phrase,category
+church,christian_place_of_worship
+mosque,muslim_place_of_worship
+synagogue,jewish_place_of_worship
+dentist,dental_clinic
+doctor,doctors_office
+doctor,family_practice
+supermarket,grocery_store
+cinema,movie_theater
+hairdresser,hair_salon
+butcher,butcher_shop
+optician,eyewear_store
+car repair,automotive_repair
+petrol station,gas_station
+theatre,theatre_venue
+theater,theatre_venue
+university,college_university
+nightclub,dance_club

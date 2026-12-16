@@ -35,3 +35,7 @@ path = "../data/gb/land_use.parquet"
 name = "overture"
 type = "infrastructure"
 path = "../data/gb/infrastructure.parquet"
+[[source]]
+name = "overture"
+type = "building"
+path = "../data/gb/building.parquet"

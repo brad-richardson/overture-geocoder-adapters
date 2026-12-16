@@ -82,15 +82,22 @@ without separators, and none of the three engines finds "東京都大田区西�
   names. Between 23% and 52% of the base records for schools, campsites, golf courses and stadiums
   have a place with the same name nearby. Parks are loaded from both, so some appear twice.
 - Municipalities can be `region` divisions, so admin levels need per-country settings.
+- In the UK, 28,255 of 50,183 localities are points only, including Cardiff, Swindon and most towns.
+  Another 12,558 localities have no class but do have an area. They appear to be parishes, Welsh
+  communities and Northern Irish townlands ("Chard Town", "Castle" in central Cardiff), which would
+  fit `localadmin` better. Towns are not linked to these areas: of 720 point-only towns, 159 lie in
+  one and 74 nearly share its name, and Cardiff, Swindon and Birmingham lie in a council area of the
+  same name typed `county`. Reverse geocoding in Pelias would therefore answer "Castle" in central
+  Cardiff (not yet run on the UK).
 
 ## Not handled yet
 
-- "Restaurant in Vaduz" returns nothing: Nominatim needs a phrase list for Overture categories.
+- Category search phrases are English, generated from Overture's category names. Other languages
+  need a phrase file in the config.
 - Names that apply to only part of a segment are skipped.
 - A division's curated label point is dropped when it also has an area. When Nominatim links a
   town to its municipality, only the municipality's id is returned.
 - Duplicates across sources with different ids are kept.
-- Bridges, towers, artwork and similar base theme features are not loaded. `features.sql` has the list.
 - A road number without letters, such as Japan's 246 or Ontario's 401, is skipped: in a search it
   looks like a house number. US numbers get their letters from the network ("I 80", "US 101").
 - A long river or road has one label point, so a river that crosses many towns belongs to only one.

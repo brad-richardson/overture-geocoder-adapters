@@ -49,6 +49,11 @@ type = "infrastructure"
 query = "FROM pg.overture.infrastructure"
 
 [[source]]
+name = "overture"
+type = "building"
+query = "FROM pg.overture.building"
+
+[[source]]
 name = "acme"
 type = "segment"
 query = "FROM pg.acme.segment"

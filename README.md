@@ -109,8 +109,9 @@ Nominatim will not import again until you empty it.
    Nominatim, so other geocoders can reuse it.
    **`sql/features.sql`** adds rivers, parks, stations, peaks and other named features, and joins
    the pieces of a river into one record.
-3. **`sql/nominatim.sql`** maps those records to Nominatim's input table. `docker/` then prepares
-   the database and runs `nominatim import --continue load-data`.
+3. **`sql/nominatim.sql`** maps those records to Nominatim's input table, and writes the phrases for
+   category search. `docker/` then prepares the database, runs `nominatim import --continue load-data`
+   and imports the phrases.
 4. **`sql/hierarchy.sql`** and **`sql/pelias.sql`** work out which divisions contain each record
    (divisions themselves use the hierarchy Overture publishes), then write a file for the standard CSV importer, one to build Placeholder, the Pelias service
    that resolves town names, and a small Who's On First database of division areas for its
@@ -147,11 +148,12 @@ addresses twice. Netherlands times are from a 20-core, 62 GB machine with other 
 database was on a SATA SSD. Pelias has fewer records because it stores one per
 street, not one per road segment.
 
-### Rivers, parks, stations and road numbers
+### Rivers, parks, stations, bridges, buildings and road numbers
 
 Overture's base theme has many named things that people do not search for, such as fences and street
 lamps. `features.sql` lists the classes we load, and leaves schools, campsites and businesses to the
-places theme. The Netherlands gets 57,782 features from 134,759 Overture records. First result is
+places theme. Bridges named after their road are left out (80% in the Netherlands), and so are named
+buildings with a place of the same name nearby. The Netherlands gets 57,782 features from 134,759 Overture records. First result is
 the feature, or something within 1 km of it, for "name, town". For road numbers in Nominatim, it is any
 stretch of the right road:
 
@@ -162,6 +164,25 @@ stretch of the right road:
 
 Pelias's `/search` often takes "Rutbeek, Enschede" for a street and a city, so use `/autocomplete` to
 look things up by name. Photon finds the features as well (99% in Liechtenstein), but not road numbers.
+
+### Category search: "restaurant in Utrecht"
+
+Nominatim needs a phrase list to search by kind. The build generates one from Overture's category
+taxonomy: every level becomes an English phrase ("restaurant", "restaurants in", "pizza restaurant
+near") that finds all kinds below it. A short built-in list adds common words the taxonomy lacks,
+such as "supermarket" and "cinema". For other languages, list `phrase,category` rows in a CSV file and
+name it in the config:
+
+```toml
+[nominatim]
+phrases = ["phrases_nl.csv"]   # e.g. "apotheek,pharmacy"
+```
+
+For 1,000 queries such as "bakery in Delft", built from Dutch places, the first result was of the right
+kind 99.7% of the time, and within 10 km of the town 98.0%. Misses are mostly town names that occur
+more than once. Median time 65 ms, p95 369 ms. The phrase step adds about 30 seconds to the import.
+Nominatim fills its results one kind at a time, so "restaurant in Utrecht" may return only Turkish
+restaurants first.
 
 ### Which town is this point in?
 
@@ -174,7 +195,7 @@ point-in-polygon service reads the division areas we write, so it only finds tow
 | Netherlands | 100% (hamlets are points, inside villages) |
 | Japan | 100% |
 | Slovakia | 100%, as `localadmin`: ask for `layers=coarse`, not `locality` |
-| UK | 62%. Elsewhere the answer is the county |
+| UK | 62%, but many of these are parishes rather than towns, such as "Castle" in central Cardiff. Elsewhere the answer is the county |
 
 In the Netherlands it loads in under a second in 340 MB. For 1,663 random addresses it gave the same
 town, municipality, province and country as the search index. Town results are labelled
@@ -208,6 +229,7 @@ Postcode points are derived from these same places, so that row is somewhat flat
 In Slovakia and Tokyo the weak spots come from how each engine reads queries, not from missing
 records: reverse geocoding returned the right record every time there. [docs/findings.md](docs/findings.md) has the causes.
 
+[docs/features.md](docs/features.md) shows which geocoding features work, which are missing, and whether Overture has the data.
 See [docs/findings.md](docs/findings.md) for limitations and what upstream support would fix, and
 [ROADMAP.md](ROADMAP.md) for what comes next.
 

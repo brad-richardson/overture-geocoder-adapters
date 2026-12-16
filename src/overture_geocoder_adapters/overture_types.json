@@ -60,6 +60,7 @@
       "columns": {
         "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
         "basic_category": "VARCHAR",
+        "taxonomy": "STRUCT(\"primary\" VARCHAR, \"hierarchy\" VARCHAR[], \"alternates\" VARCHAR[])",
         "confidence": "DOUBLE",
         "operating_status": "VARCHAR",
         "websites": "VARCHAR[]",
@@ -117,6 +118,17 @@
         "class": "VARCHAR",
         "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
         "wikidata": "VARCHAR"
+      }
+    },
+    "building": {
+      "geometry": [
+        "MULTIPOLYGON",
+        "POLYGON"
+      ],
+      "columns": {
+        "names": "STRUCT(\"primary\" VARCHAR, \"common\" MAP(VARCHAR, VARCHAR), \"rules\" STRUCT(\"value\" VARCHAR, \"variant\" VARCHAR, \"language\" VARCHAR, \"perspectives\" STRUCT(\"mode\" VARCHAR, \"countries\" VARCHAR[]), \"between\" DOUBLE[], \"side\" VARCHAR)[])",
+        "class": "VARCHAR",
+        "subtype": "VARCHAR"
       }
     }
   }

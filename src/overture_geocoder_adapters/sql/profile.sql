@@ -99,7 +99,10 @@ FROM address a LEFT JOIN matched m USING (id);
 -- for private data), not that it is untrusted.
 CREATE OR REPLACE TABLE geo_place AS
 SELECT id, source, name_map(names) AS names,
-       coalesce(basic_category, 'unknown') AS category, confidence,
+       coalesce(basic_category, 'unknown') AS category,
+       -- kind: the most specific category. kinds: it and everything above it, broadest first.
+       coalesce(taxonomy."primary", basic_category, 'unknown') AS kind,
+       coalesce(taxonomy.hierarchy, [coalesce(basic_category, 'unknown')]) AS kinds, confidence,
        websites[1] AS website, phones[1] AS phone,
        addresses[1].freeform AS freeform, addresses[1].postcode AS postcode,
        addresses[1].locality AS city, lower(addresses[1].country) AS country, geometry

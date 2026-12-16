@@ -103,6 +103,37 @@ def test_json_of_the_wrong_shape_is_not_dropped(tmp_path, con, names, message):
     assert message in str(err.value) and "at id x" in str(err.value)
 
 
+def test_category_phrases_find_every_kind_below_them(tmp_path, con):
+    write(con, tmp_path / "p.parquet", """SELECT * FROM (VALUES
+        ('pizza', {'primary': 'Lio'}, 'restaurant',
+         {'primary': 'pizza_restaurant', 'hierarchy': ['food_and_drink', 'restaurant', 'pizza_restaurant']}),
+        ('coop', {'primary': 'Coop'}, 'food_and_beverage_store',
+         {'primary': 'grocery_store', 'hierarchy': ['shopping', 'grocery_store']}),
+        ('old', {'primary': 'Bank'}, 'bank', NULL)) t(id, names, basic_category, taxonomy),
+        LATERAL (SELECT ST_Point(9.5, 47.1) AS geometry)""")  # fmt: skip
+    (tmp_path / "nl.csv").write_text("phrase,category\nSupermarkt,grocery_store\n")
+    cfg = config(tmp_path, ("m", "place", "p.parquet"))
+    cfg.write_text('[nominatim]\nphrases = ["nl.csv"]\n' + cfg.read_text())
+    build(cfg, tmp_path / "out")
+    out = rows(tmp_path / "out")
+    assert {k: v["type"] for k, v in out.items()} == {
+        "pizza": "pizza_restaurant", "coop": "grocery_store", "old": "bank"}  # fmt: skip
+    assert json.loads(out["pizza"]["extratags"])["overture:category"] == "restaurant"
+    with open(tmp_path / "out" / "phrases.csv", newline="") as f:
+        phrases = {(r["phrase"], r["type"], r["operator"], r["plural"]) for r in csv.DictReader(f)}
+    for phrase in [
+        ("restaurant", "pizza_restaurant", "-", "N"),
+        ("restaurants in", "pizza_restaurant", "in", "Y"),
+        ("pizza restaurant near", "pizza_restaurant", "near", "N"),
+        ("bank", "bank", "-", "N"),
+        ("supermarkets near", "grocery_store", "near", "Y"),  # built-in English word
+        ("supermarkt", "grocery_store", "-", "N"),  # from the config, used as it is
+    ]:
+        assert phrase in phrases
+    assert ("supermarkt in", "grocery_store", "in", "N") not in phrases
+    assert not any(t == "grocery_store" and p.startswith("restaurant") for p, t, _, _ in phrases)
+
+
 def test_address_without_matching_road_keeps_its_street_name(tmp_path, con):
     write(con, tmp_path / "s.parquet", """SELECT 'r' AS id, 'residential' AS class,
         {'primary': 'Sankt Georg-Strasse'} AS names,
@@ -323,7 +354,8 @@ def test_named_features_use_tags_nominatim_knows(tmp_path, con):
         "land": [("peak", "natural", "peak"), ("island", "place", "island")],
         "land_use": [("park", "leisure", "park"), ("wilderness_area", "boundary", "protected_area")],
         "infrastructure": [("railway_station", "railway", "station"),
-                           ("regional_airport", "aeroway", "aerodrome")],
+                           ("regional_airport", "aeroway", "aerodrome"),
+                           ("bell_tower", "man_made", "tower"), ("viaduct", "man_made", "bridge")],
     }  # fmt: skip
     for ftype, classes in kinds.items():
         values = ", ".join(f"('{c}')" for c, _, _ in classes)
@@ -332,6 +364,28 @@ def test_named_features_use_tags_nominatim_knows(tmp_path, con):
     build(config(tmp_path, *[("m", t, f"{t}.parquet") for t in kinds]), tmp_path / "out")
     found = {k: (v["class"], v["type"]) for k, v in rows(tmp_path / "out").items()}
     assert found == {c: (tag, value) for k in kinds.values() for c, tag, value in k}
+
+
+def test_buildings_and_bridges_are_left_out_where_something_else_has_the_name(tmp_path, con):
+    write(con, tmp_path / "b.parquet", """SELECT * FROM (VALUES
+        ('town-hall', 'Rathaus', 'civic', 9.5), ('shop-building', 'Coop', NULL, 9.5),
+        ('far-shop', 'Coop', NULL, 9.6)) t(id, n, class, x),
+        LATERAL (SELECT {'primary': n} AS names, ST_Buffer(ST_Point(x, 47.1), 0.0001, 1) AS geometry)""")  # fmt: skip
+    write(con, tmp_path / "p.parquet", PLACE.format(id="coop", name="Coop"))
+    write(con, tmp_path / "i.parquet", """SELECT * FROM (VALUES
+        ('own-name', 'Alte Rheinbrücke'), ('road-name', 'St. Georg-Strasse')) t(id, n),
+        LATERAL (SELECT 'bridge' AS class, {'primary': n} AS names, ST_Point(9.5, 47.1) AS geometry)""")  # fmt: skip
+    write(con, tmp_path / "s.parquet", """SELECT 'road' AS id, 'residential' AS class,
+        {'primary': 'Sankt Georg-Strasse'} AS names,
+        ST_GeomFromText('LINESTRING(9.5 47.1, 9.501 47.1)') AS geometry""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "building", "b.parquet"), ("m", "place", "p.parquet"),
+                 ("m", "infrastructure", "i.parquet"), ("m", "segment", "s.parquet"))  # fmt: skip
+    build(cfg, tmp_path / "out")
+    found = {k: (v["class"], v["type"]) for k, v in rows(tmp_path / "out").items()}
+    assert found["town-hall"] == ("building", "civic")
+    assert found["far-shop"] == ("building", "yes")
+    assert found["own-name"] == ("man_made", "bridge")
+    assert "shop-building" not in found and "road-name" not in found
 
 
 def test_roads_are_found_by_number(tmp_path, con):
