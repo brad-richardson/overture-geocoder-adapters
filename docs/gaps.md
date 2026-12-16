@@ -51,6 +51,7 @@ Kinds:
 |---|---|---|---|---|
 | Public facilities are thin | Data | Share of named OSM POIs with a place of a similar name nearby (sample, excluding Nepal and Rwanda): restaurants 71%, post offices 82%, but schools 37%, places of worship 29%, kindergartens 24%, police 18% | "School in X" or "police near me" misses many | More sources for public facilities. The base theme already has some schools |
 | Little coverage in some countries | Data | Nepal 7% and Rwanda 9% of named OSM POIs, including branded banks | Most POIs unsearchable | New sources |
+| The changelog leaves out confidence | Processing | 78,494 of 103,827 Slovak places that the 2026-11-18.0 changelog calls unchanged have a new confidence (median change 0.01). It also leaves out `sources`, which changes for every place | A geocoder that ranks by confidence and trusts the changelog keeps old scores. The adapters compare their own output instead, so they are not affected | List every changed column, or say in the docs which ones are left out |
 | Names in another script or language | Data | Some Japanese places are romanised ("Yamazaki Kizawa Bussan" for 木沢物産センター); about 300 of 104,000 Bremen places translated into English ("Robert Koch Pharmacy") | Search in the local language misses them | Keep the local name as primary, the other as a translation |
 | Odd broad categories | Schema | OSM bakeries become `casual_eatery` (83% of matches), post offices `shipping_or_delivery_service` (84%) | Broad-category search ("bakery") misses them | `taxonomy` is finer; the adapters use it |
 | Some places sit far from the right point | Data | The top "Rijksmuseum" place has the right address, but its point is about 2 km away | Wrong reverse results | Source quality |
@@ -77,6 +78,7 @@ Details in [findings.md](findings.md).
 | Gap | Tool | Effect |
 |---|---|---|
 | No documented input format for external data; ids must be OSM-style integers | Nominatim | The adapter pins to 5.3 and hashes ids |
+| Updates never delete a place | Photon | 1.3.0 and the current code check that a document exists, then delete the next one (`Updater.deleteSubset`). In Liechtenstein, 72 of 94 named places removed in an update were still found. Until it is fixed, import Photon again after an update |
 | Attribution always says "© OpenStreetMap contributors" | Nominatim | Wrong for this data |
 | Ranking only from Wikipedia | Nominatim | Overture's confidence and population are unused |
 | Category search finds one category at a time | Nominatim | "restaurant in Utrecht" may return only Turkish restaurants |

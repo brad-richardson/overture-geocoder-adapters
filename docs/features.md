@@ -47,7 +47,7 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 | Original ids in results | Partial | Yes | Yes | Yes (GERS ids) | Nominatim returns them in `extratags`, but `/lookup` needs its own integer ids. `id_map.parquet` maps them |
 | Ranking by importance | No | Yes | No | Partial: confidence, population, Wikidata | Nominatim ranks by Wikipedia links it does not have here. Photon uses Nominatim's ranking |
 | Correct attribution in responses | No | Not tested | Not tested | n/a | Nominatim always says "Data © OpenStreetMap contributors" |
-| Updates without a full re-import | No | No | No | Yes: stable GERS ids and a changelog with each release | On the roadmap |
+| Updates without a full re-import | Yes | Yes | Partial | Yes: stable GERS ids and a changelog with each release | `diff` compares two builds, so it works for any source. Photon 1.3.0 never deletes in an update |
 | Larger areas | Partial | Partial | Partial | Yes | The largest runs are the Netherlands (Nominatim and Pelias) and Japan (Pelias, 22.9M records). Photon has been run on Liechtenstein, Slovakia and Tokyo. A planet has not been tried |
 
 [gaps.md](gaps.md) lists what is missing in Overture and the geocoders, [findings.md](findings.md) explains the

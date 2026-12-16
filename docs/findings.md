@@ -101,6 +101,7 @@ without separators, and none of the three engines finds "東京都大田区西�
 - A road number without letters, such as Japan's 246 or Ontario's 401, is skipped: in a search it
   looks like a house number. US numbers get their letters from the network ("I 80", "US 101").
 - A long river or road has one label point, so a river that crosses many towns belongs to only one.
-- Updates: each change is a full re-import.
+- Updates: Nominatim and Pelias apply a diff of two builds; Photon has to be imported again, because its
+  updates never delete a place.
 - Scale: a planet has not been tried. The largest runs are the Netherlands (both engines) and Japan
   (Pelias only, 22.9M records).

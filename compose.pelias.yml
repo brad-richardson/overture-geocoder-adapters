@@ -22,7 +22,8 @@ services:
   import:
     image: pelias/csv-importer:master
     command: ["./bin/start"]
-    volumes: ["${LOAD:-./build}/pelias.json:/code/pelias.json:ro", "${LOAD:-./build}:/data:ro"]
+    # CHANGES: a diff to apply to an existing index instead of the whole build (see the README)
+    volumes: ["${LOAD:-./build}/pelias.json:/code/pelias.json:ro", "${CHANGES:-${LOAD:-./build}}:/data:ro"]
     depends_on: { schema: { condition: service_completed_successfully } }
   placeholder-build:
     image: pelias/placeholder:master
