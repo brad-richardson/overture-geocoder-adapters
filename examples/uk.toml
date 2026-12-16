@@ -1,5 +1,7 @@
 # Fetch first: uv run python examples/fetch.py GB
-# Overture has no addresses for the UK, so there is no address source.
+# Overture has no addresses for the UK. To add OpenStreetMap's, download
+# https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf into data/gb/ and
+# uncomment the last source. The output then falls under OSM's licence (ODbL).
 [places]
 min_confidence = 0.3
 
@@ -39,3 +41,10 @@ path = "../data/gb/infrastructure.parquet"
 name = "overture"
 type = "building"
 path = "../data/gb/building.parquet"
+
+# [[source]]
+# name = "openstreetmap"
+# type = "address"
+# osm = "../data/gb/united-kingdom-latest.osm.pbf"
+# fill_only = true      # only where no other address source has an address within ~100 m
+# country = "GB"        # for addresses without addr:country

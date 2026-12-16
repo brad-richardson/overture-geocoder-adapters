@@ -39,7 +39,7 @@ Kinds:
 | No postcodes in several countries | Data | Italy, Japan, Taiwan, Colombia, Chile, New Zealand and Serbia have none; 21% of German addresses have one; 4.2% of Dutch addresses lack one | Postcode search is weaker | New sources |
 | Street names in capitals | Data, not normalised | Uruguay: every street ("CORONEL ESCRIBANO JUAN MANUEL PUENTES"). Rhode Island (US National Address Database): 94.5% of streets partly capitalised ("POST Road", "GARDEN CT Drive") | Search works; results look wrong | Normalise case for sources that are all in capitals. The adapters could title-case such names |
 | Placeholder street names | Data, not filtered | 2,510 Uruguayan streets are codes for "no name" ("UYCALDS_SN_003", SN = *sin nombre*) | Shown as a street name; matches nothing | Drop codes like `^[A-Z]+_SN_[0-9]+$` |
-| District qualifiers in street names | Data | "Phloxweg (Hohweg)" in Bremen (776 OSM addresses in the sample), "ECUADOR (BARRIO TRIANGULO)" in Uruguay | Mostly harmless for search, odd in results | Move the qualifier to an address level |
+| District qualifiers in street names | Data | "Phloxweg (Hohweg)" in Bremen (777 OSM addresses in the sample), "ECUADOR (BARRIO TRIANGULO)" in Uruguay | Mostly harmless for search, odd in results | Move the qualifier to an address level |
 | Addresses without a house number, or without a street | Data | 34M addresses without a number (mostly Brazil, Mexico); 7.0M with no street (villages in Poland, Czechia, Slovakia, the Baltics) | The first kind is skipped; the second is attached to its town | None needed for the second |
 | Street spelled differently from the road it lies on | Data | "Allmeindstrasse" / "Almeindstrasse"; 287 of 12,966 Liechtenstein addresses have no road with their street name within about 1 km | Address and street results disagree | Cross-theme checks |
 | No postcode features | Schema | Postcodes exist only as an attribute | The adapters derive postcode points from addresses and places | Postcode areas or points |
@@ -49,10 +49,10 @@ Kinds:
 
 | Gap | Kind | Evidence | Effect | Possible fix |
 |---|---|---|---|---|
-| Public facilities are thin | Data | Share of named OSM POIs with a place of a similar name nearby (sample, excluding Nepal and Rwanda): restaurants 69%, post offices 83%, but schools 29%, places of worship 27%, kindergartens 24%, police 15% | "School in X" or "police near me" misses many | More sources for public facilities. The base theme already has some schools |
-| Little coverage in some countries | Data | Nepal 6% and Rwanda 9% of named OSM POIs, including branded banks | Most POIs unsearchable | New sources |
+| Public facilities are thin | Data | Share of named OSM POIs with a place of a similar name nearby (sample, excluding Nepal and Rwanda): restaurants 71%, post offices 82%, but schools 37%, places of worship 29%, kindergartens 24%, police 18% | "School in X" or "police near me" misses many | More sources for public facilities. The base theme already has some schools |
+| Little coverage in some countries | Data | Nepal 7% and Rwanda 9% of named OSM POIs, including branded banks | Most POIs unsearchable | New sources |
 | Names in another script or language | Data | Some Japanese places are romanised ("Yamazaki Kizawa Bussan" for 木沢物産センター); about 300 of 104,000 Bremen places translated into English ("Robert Koch Pharmacy") | Search in the local language misses them | Keep the local name as primary, the other as a translation |
-| Odd broad categories | Schema | OSM bakeries become `casual_eatery` (83% of matches), post offices `shipping_or_delivery_service` (85%) | Broad-category search ("bakery") misses them | `taxonomy` is finer; the adapters use it |
+| Odd broad categories | Schema | OSM bakeries become `casual_eatery` (83% of matches), post offices `shipping_or_delivery_service` (84%) | Broad-category search ("bakery") misses them | `taxonomy` is finer; the adapters use it |
 | Some places sit far from the right point | Data | The top "Rijksmuseum" place has the right address, but its point is about 2 km away | Wrong reverse results | Source quality |
 | The same school, campsite or park in both places and base | Data | 23%-52% of base schools, campsites, golf courses and stadiums have a same-named place nearby | Duplicates in results | Cross-theme linking |
 
@@ -60,13 +60,13 @@ Kinds:
 
 | Gap | Kind | Evidence | Effect | Possible fix |
 |---|---|---|---|---|
-| Road numbers come only from OSM route relations | Processing | A number tagged on the road itself is lost. In the sample, 0% of Corsica's numbered roads keep it ("D 69"; 8,298 major segments, none with `routes`), Rwanda 4%, Dorset 32% ("A35"); 90%-99% elsewhere | "A35" or "D 69" not found | Add each way `ref` to `routes` when no relation gives it, without a network |
-| No lighthouses; half of generic towers missing | Processing | 104 of 106 named OSM lighthouses missing; 75 of 159 `man_made=tower`, 13 of 22 communication towers | Landmarks not found | Add them to the base theme |
-| Some named protected areas missing | Processing (or a choice) | 23% of 124 in the sample, mostly water-protection zones and biosphere buffer zones | Minor | Check whether intended |
+| Road numbers come only from OSM route relations | Processing | A number tagged on the road itself is lost. In the sample, 0% of Corsica's numbered roads keep it ("D 69"; 8,298 major segments, none with `routes`), Rwanda 4%, Dorset 34% ("A35"); 87%-99% elsewhere | "A35" or "D 69" not found | Add each way `ref` to `routes` when no relation gives it, without a network |
+| Most lighthouses and some towers missing | Processing | 111 of 148 named OSM lighthouses missing; 78 of 291 `man_made=tower`, 13 of 24 communication towers | Landmarks not found | Add them to the base theme |
+| Some named protected areas missing | Processing (or a choice) | 89 of 258 in the sample, such as water-protection zones and biosphere buffer zones | Minor | Check whether intended |
 | Rivers and roads come in pieces | Schema | The Maas is 112 records in the Netherlands | Duplicate results unless joined | The adapters join same-named pieces within about 2 km |
 | Names on only part of a segment | Schema | `names.rules` with `between` | Skipped by the adapters | n/a |
 
-Everything else that comes from OSM is copied faithfully. In the sample, 95%-100% of named rivers,
+Everything else that comes from OSM is copied faithfully. In the sample, 94%-100% of named rivers,
 lakes, parks, land use, peaks, islands, piers, artwork, rail lines, named buildings and named roads
 keep their names.
 

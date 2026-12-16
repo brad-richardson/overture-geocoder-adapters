@@ -12,7 +12,7 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 
 | Feature | Nominatim | Pelias | Photon | In Overture today | Missing, and why |
 |---|---|---|---|---|---|
-| Addresses: number, street, town | Yes | Yes | Yes | Partial: 41 countries | The UK, India, South Korea, Sweden, Ireland, Turkey, Indonesia and Bavaria have no addresses. Planned: OSM addresses as an option where Overture has none |
+| Addresses: number, street, town | Yes | Yes | Yes | Partial: 41 countries | The UK, India, South Korea, Sweden, Ireland, Turkey, Indonesia and Bavaria have no addresses. OpenStreetMap's can fill the gaps as an option, which puts the output under the ODbL |
 | Addresses without a street ("Vlky 99") | Yes | Yes | Yes | Yes | |
 | Postcodes | Yes, derived | Yes, derived | Not tested | Partial: on addresses only, and many countries have none | Overture has no postcode areas or points, so they are derived from the addresses or places that use them |
 | Flat or unit numbers | No | No | No | Yes (`unit`) | The geocoders: Nominatim has no unit field, and Pelias's CSV importer drops it |

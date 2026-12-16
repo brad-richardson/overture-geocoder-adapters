@@ -4,19 +4,16 @@ What we would improve next, in rough order. This is a prototype: nothing here is
 
 ## Next
 
-1. **OSM addresses where Overture has none, as an option.** The UK, India, South Korea, Sweden,
-   Ireland, Turkey and Indonesia have no Overture addresses, and Bavaria is missing from Germany.
-   DuckDB reads OSM files directly, so OSM addresses could be another source, used only in areas
-   without Overture address coverage. The result would fall under OSM's licence (ODbL), which the
-   option has to make clear. Guessing addresses from place names ("21 Ringwood Avenue") is the
-   fallback.
-2. **Incremental updates.** Every change is a full re-import today: about an hour for Nominatim in
+1. **Incremental updates.** Every change is a full re-import today: about an hour for Nominatim in
    the Netherlands. Overture keeps GERS ids stable between releases and publishes a changelog of
    added, changed and removed ids with each one, so a release could be applied as a diff. Private
    data needs its own way to detect changes. Nominatim updates records through its `place` table,
    Pelias by id in Elasticsearch, and Photon can follow a Nominatim database. Needs a design first.
-3. **Category search in Pelias.** Pelias can filter by category, but it gets only Overture's broad
+2. **Category search in Pelias.** Pelias can filter by category, but it gets only Overture's broad
    category. Giving it the detailed one and its parents would match what Nominatim now does.
+3. **Tidy address names.** Some sources write street names in capitals ("CALLE 23", "POST Road")
+   or use codes for streets without a name ("UYCALDS_SN_003"). Title-case the first and drop the
+   second.
 
 ## Later
 
