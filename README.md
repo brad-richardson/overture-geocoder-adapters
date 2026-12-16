@@ -165,6 +165,25 @@ stretch of the right road:
 Pelias's `/search` often takes "Rutbeek, Enschede" for a street and a city, so use `/autocomplete` to
 look things up by name. Photon finds the features as well (99% in Liechtenstein), but not road numbers.
 
+### Category search: "restaurant in Utrecht"
+
+Nominatim needs a phrase list to search by kind. The build generates one from Overture's category
+taxonomy: every level becomes an English phrase ("restaurant", "restaurants in", "pizza restaurant
+near") that finds all kinds below it. A short built-in list adds common words the taxonomy lacks,
+such as "supermarket" and "cinema". For other languages, list `phrase,category` rows in a CSV file and
+name it in the config:
+
+```toml
+[nominatim]
+phrases = ["phrases_nl.csv"]   # e.g. "apotheek,pharmacy"
+```
+
+For 1,000 queries such as "bakery in Delft", built from Dutch places, the first result was of the right
+kind 99.7% of the time, and within 10 km of the town 98.0%. Misses are mostly town names that occur
+more than once. Median time 65 ms, p95 369 ms. The phrase step adds about 30 seconds to the import.
+Nominatim fills its results one kind at a time, so "restaurant in Utrecht" may return only Turkish
+restaurants first.
+
 ### Which town is this point in?
 
 Nominatim answers this with `/reverse?zoom=10`. Pelias answers with `/v1/reverse?layers=coarse` or
