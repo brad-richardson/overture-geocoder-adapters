@@ -80,6 +80,7 @@ Details in [findings.md](findings.md).
 | Attribution always says "© OpenStreetMap contributors" | Nominatim | Wrong for this data |
 | Ranking only from Wikipedia | Nominatim | Overture's confidence and population are unused |
 | Category search finds one category at a time | Nominatim | "restaurant in Utrecht" may return only Turkish restaurants |
+| Free-text search ignores categories | Pelias | "pharmacy in Vaduz" finds places named "Pharmacy"; callers must pass the category id |
 | No unit field in the CSV importer | Pelias | Units are dropped (2.0M Dutch addresses have one) |
 | Placeholder and the point-in-polygon service take only Who's On First input, with integer ids | Pelias | Town results are labelled `whosonfirst`; `/v1/place` cannot find them |
 | Road numbers (`ref`) ignored | Photon | "A2" not found |

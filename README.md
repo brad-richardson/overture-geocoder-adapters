@@ -221,6 +221,32 @@ more than once. Median time 65 ms, p95 369 ms. The phrase step adds about 30 sec
 Nominatim fills its results one kind at a time, so "restaurant in Utrecht" may return only Turkish
 restaurants first.
 
+Pelias has no phrase list, and its free-text search matches names only: "restaurant in Vaduz" returns
+places called "Restaurant ...", "pharmacy in Vaduz" only the one pharmacy with "Pharmacy" in its
+name, and "bakery" nothing.
+It does know categories, by their Overture id. Each venue gets every level of the taxonomy and the
+broad category (`["food_and_drink", "restaurant", "european_restaurant", "mediterranean_restaurant",
+"italian_restaurant"]`); base theme features get their class and its group (`["waterway", "river"]`).
+Two stock requests use them:
+
+- `categories=italian_restaurant` filters `/v1/nearby`, `/v1/search` and `/v1/autocomplete`.
+  `/v1/reverse` rejects it.
+- `/v1/search/structured?venue=restaurant&locality=Vaduz` matches `venue` against categories as well
+  as names. The id must be exact: lower case, singular, with underscores.
+
+In Liechtenstein, `/v1/nearby` over the whole country found every venue of each category tried, and the
+structured search found every one in the town for 14 of 16 pairs of category and town (the other two
+hit the 40-result limit):
+
+| Liechtenstein | Restaurant | Italian restaurant | Hotel | Pharmacy | Bakery | Bank |
+|---|---|---|---|---|---|---|
+| `categories=`, whole country | 114 | 22 | 29 | 6 | 9 | 2 |
+| Before, with only the broad category | 114 | 0 | 29 | 0 | 0 | 0 |
+| Structured search, Vaduz | 30 of 30 | 6 of 6 | 8 of 8 | 1 of 1 | 2 of 2 | 2 of 2 |
+
+Overture files bakeries under the broad category `casual_eatery`, which is why `bakery` found nothing
+before.
+
 ### Which town is this point in?
 
 Nominatim answers this with `/reverse?zoom=10`. Pelias answers with `/v1/reverse?layers=coarse` or

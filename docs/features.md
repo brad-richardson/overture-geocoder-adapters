@@ -18,7 +18,7 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 | Flat or unit numbers | No | No | No | Yes (`unit`) | The geocoders: Nominatim has no unit field, and Pelias's CSV importer drops it |
 | Interpolated house numbers | No | No | No | No | Overture has address points, not number ranges along streets |
 | Places and businesses by name | Yes | Yes | Yes | Yes | |
-| Categories: "restaurant in Vaduz" | In testing | Partial | Not tested | Yes (taxonomy) | Pelias filters only by Overture's broad category |
+| Categories: "restaurant in Vaduz" | In testing | Partial | Not tested | Yes (taxonomy) | Pelias finds categories only by their Overture id ("italian_restaurant"), with the `categories` filter or a structured search (`venue=restaurant&locality=Vaduz`). Its free-text search matches names only |
 | Towns and other divisions | Yes | Yes | Yes | Yes | |
 | Streets | Yes | Yes | Yes | Yes | |
 | Road numbers: "A2" | Yes | Yes | No | Partly (`routes`) | Photon ignores Nominatim's `ref`. Numbers without letters ("401") are skipped, because they look like house numbers. Overture's `routes` come from OSM route relations only, so a number tagged only on the road itself is missing: none of Corsica's numbered roads ("D 69") have one, and a third of Dorset's ("A35") |

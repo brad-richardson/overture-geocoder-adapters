@@ -411,7 +411,7 @@ def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
                    names['name'] AS name,
                    to_json(list_filter(aliases(names), lambda x: x <> names['name'])) AS name_json, {names},
                    ST_Y(point) AS lat, ST_X(point) AS lon, housenumber, street, postcode,
-                   category, popularity,
+                   to_json(categories) AS category_json, popularity,
                    -- Pelias finds a postcode by looking for it among the record's own parents.
                    CASE feature_type WHEN 'postcode' THEN json_merge_patch(coalesce(p.json, '{{}}'), to_json(
                        {{'postalcode': [{{'id': pelias_rows.id, 'name': postcode, 'source': source}}]}}))
