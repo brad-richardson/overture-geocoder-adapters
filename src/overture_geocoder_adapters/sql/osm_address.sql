@@ -1,10 +1,10 @@
 -- Addresses from an OpenStreetMap file (.osm.pbf), in Overture's address columns.
 -- {path} and {country} are filled in by the loader. Nodes keep their point; buildings and
 -- other ways and relations get the average of their nodes, which lies on or near them.
--- "88;90" is two addresses. A shop and its building often both carry the address: one
--- number and street is kept per cell of about 100 m, preferring the building. A village
--- address with addr:place instead of addr:street uses the place as its street, as Overture
--- does for villages without street names.
+-- "88;90" and "88,90" are two addresses, as in Nominatim's own import. A shop and its
+-- building often both carry the address: one number and street is kept per cell of about
+-- 100 m, preferring the building. A village address with addr:place instead of addr:street
+-- uses the place as its street, as Overture does for villages without street names.
 WITH addressed AS (
     SELECT kind, id, tags, refs, ref_types, ref_roles, lat, lon
     FROM ST_ReadOSM({path})
@@ -34,7 +34,7 @@ located AS (
     WHERE a.kind <> 'node'
 ),
 numbered AS (
-    SELECT *, list_filter(list_transform(string_split(tags['addr:housenumber'], ';'),
+    SELECT *, list_filter(list_transform(string_split_regex(tags['addr:housenumber'], '[;,]'),
                                          lambda n: trim(n)), lambda n: n <> '') AS numbers
     FROM located
 )

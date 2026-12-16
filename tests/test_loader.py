@@ -427,10 +427,10 @@ def test_osm_addresses_fill_cells_other_sources_leave_empty(tmp_path, con):
     )
     summary = build(cfg, tmp_path / "out")
     found = {k: json.loads(v["address"]) for k, v in rows(tmp_path / "out").items()}
-    assert found.keys() == {"ov", "n1", "n2#1", "n2#2", "n3", "w20", "r30"}
+    assert found.keys() == {"ov", "n1", "n2#1", "n2#2", "n2#3", "n3", "w20", "r30"}
     assert found["n1"] == {"housenumber": "21", "place": "Ringwood Avenue", "postcode": "DT1 1AA",
                            "city": "Dorchester", "country": "gb"}  # fmt: skip
-    assert (found["n2#1"]["housenumber"], found["n2#2"]["housenumber"]) == ("88", "90")
+    assert [found[f"n2#{i}"]["housenumber"] for i in (1, 2, 3)] == ["88", "90", "92"]
     assert found["n3"]["place"] == "Little Puddle"
     assert found["w20"]["place"] == 'Quay "Road"'
     assert found["r30"]["place"] == "Castle Street"

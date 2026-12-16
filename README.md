@@ -100,7 +100,7 @@ country = "DE"      # for addresses without addr:country
 ```
 
 DuckDB reads the OSM file directly and turns `addr:*` tags into Overture's address columns; nothing
-is converted to or from PBF. Buildings get a point from their outline, "88;90" becomes two
+is converted to or from PBF. Buildings get a point from their outline, "88;90" or "88,90" becomes two
 addresses, `addr:place` stands in for the street in villages, and a shop and its building carrying
 the same address count once.
 
@@ -112,6 +112,12 @@ addresses outside Bavaria and none inside. The OSM extract adds 262,137 Bavarian
 near an Overture address were dropped, most of them over the border. Nominatim found 99.4% of 500
 sampled OSM addresses first ("Brettreichstraße 11, 97074 Würzburg"), and 99.0% of 200 Overture
 ones. Reading the OSM file added 8 seconds to the build.
+
+For the whole UK, the 2.3 GB extract gave 5,290,415 addresses in under three minutes, with at most
+12 GB of memory, and the Nominatim import took about 85 minutes on 12 threads. Nominatim found 96.4% of 500 sampled OSM
+addresses first ("33 Laxton Way, CB4 1FL Cambridge"). Looking up places by number and street rose
+from 45% to 62% (table below): OSM has the same number and street within 200 m for only about a
+quarter of those places.
 
 ### A whole country
 
@@ -127,7 +133,8 @@ Nominatim writes about 200 GB while importing the Netherlands, so disk speed mat
 slowed down under sustained writes, the same import took twice as long. To use another disk, create an
 empty folder there for each database and set `DATA` to its absolute path, and point `--out` there too
 (the build keeps its temporary files next to the output). `down -v` does not delete a `DATA` folder, and
-Nominatim will not import again until you empty it.
+Nominatim will not import again until you empty it. If an import stops after indexing, starting it again
+keeps the index and carries on from the category phrases.
 
 ## How it works
 
@@ -147,7 +154,8 @@ Nominatim will not import again until you empty it.
    point-in-polygon service.
 
 Sources can be GeoParquet paths or any DuckDB `query`, including
-[Postgres tables](#from-postgres). Any string id works; GERS ids are not required. Later sources
+[Postgres tables](#from-postgres), and address sources can be
+[OpenStreetMap files](#addresses-from-openstreetmap-where-overture-has-none). Any string id works; GERS ids are not required. Later sources
 replace earlier ones with the same id.
 
 ## Results, Overture 2026-11-18.0
@@ -247,11 +255,11 @@ Right address first, for 500 or 1,000 lookups written the way the column says:
 The UK has no Overture addresses, so these 500 lookups use what its places say about themselves. First
 result within 200 m of the place:
 
-| UK | Nominatim | Pelias |
-|---|---|---|
-| Postcode: "B74 4NX" | 77% | 94% |
-| Business name and town | 92% | 73% |
-| House number, street and town | 45% | 26% |
+| UK | Nominatim | Pelias | Nominatim with [OSM addresses](#addresses-from-openstreetmap-where-overture-has-none) |
+|---|---|---|---|
+| Postcode: "B74 4NX" | 77% | 94% | 79% |
+| Business name and town | 92% | 73% | 92% |
+| House number, street and town | 45% | 26% | 62% |
 
 Postcode points are derived from these same places, so that row is somewhat flattering.
 
