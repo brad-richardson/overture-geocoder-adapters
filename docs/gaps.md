@@ -1,0 +1,87 @@
+# Gaps
+
+Everything this project has found missing or wrong for geocoding: in Overture's data, how it is
+processed, its schema, and the geocoders. Workarounds in the adapters are in
+[findings.md](findings.md); what each geocoder supports is in [features.md](features.md).
+
+Evidence comes from Overture release 2026-11-18.0. Where it says "in the sample", it is a comparison
+with OpenStreetMap in eight areas: Bremen, Corsica, Dorset, Nepal, Rhode Island, Rwanda, Shikoku
+and Uruguay. The OSM extracts are a month newer than Overture's OSM snapshot. Differences that
+come only from edits made in that month are left out.
+
+Kinds:
+- **Data**: the source does not have it, or has it wrong.
+- **Processing**: the source has it, but the release loses or mangles it.
+- **Schema**: Overture's schema has no place for it.
+- **Tool**: a geocoder cannot use it.
+
+## Divisions (towns)
+
+| Gap | Kind | Evidence | Effect | Possible fix |
+|---|---|---|---|---|
+| Many towns are points with no area | Processing | UK: 28,255 of 50,183 localities are points only, including Cardiff, Swindon and most towns. Elsewhere in the sample about 0.3% of named places | Reverse geocoding finds no town, or a parish | The causes below |
+| A town and its OSM boundary stay separate when the names differ only in case or accents | Processing | "Punta del Este" / "Punta Del Este", "Estación Tapia" / "Estacion Tapia": 15 places in Uruguay, although the boundary names the town as its `label` | Point and area kept apart | Compare names without case and accents |
+| … or when the boundary's name has an administrative suffix | Processing | 532 UK localities end in " CP" ("Chard Town CP"); 379 Nepalese localities end in नगरपालिका or गाउँपालिका ("municipality"); "Wareham" / "Wareham Town" | Not linked, and the suffix is shown to users | Per-country suffix list, keeping the full name as an alternate. Level words such as "District" must stay: Rwanda's districts are larger than their namesake towns |
+| … or when the boundary names the town as `label` under another spelling | Processing | "Hipódromo" / "Barrio Hipódromo", "Cuchilla de Fuego" / "Chuchilla de Fuego": 11 in the sample | Not linked | Trust the OSM `label` role when the types agree |
+| UK parishes, Welsh communities and Northern Irish townlands are typed `locality` | Processing | 12,558 UK areas with no class ("Castle" in central Cardiff); UK council areas are `neighborhood` or `county` | Reverse geocoding answers a parish, not the town | Type them `localadmin` |
+| A city and its same-named council or district area have different types | Processing | Cardiff, Swindon, Birmingham, Bremerhaven: the city is a `locality` point, its area a `county` | The city has no area | Debatable: a county is not a city. Perhaps link them without merging |
+| Areas from geoBoundaries cannot be linked to OSM town points | Processing | All UK counties; "Punta del Este" county in Uruguay | As above | Match by name and containment across sources |
+| A few same-name, same-type pairs stay unmerged, or merge but keep the point too | Processing | 16 in the UK, 5 in the sample; "Agraciada" (Uruguay) is both an area and a separate point | Duplicates | Investigate |
+| Some OSM boundary levels are absent | Processing (or a choice) | Nepal admin level 6, Shikoku level 9: 10 towns in the sample point to a boundary that is not in Overture | Not linked | Check whether these levels are dropped on purpose |
+| Municipalities can be `region` divisions | Schema | Varies by country | Admin levels need per-country settings in the adapters | Documented per-country meaning of subtypes |
+| A division's point can lie outside every land polygon | Data | Zeeland and six Dutch coastal counties | Point-in-polygon misses them | None needed: `hierarchies` links them to their parents |
+
+## Addresses
+
+| Gap | Kind | Evidence | Effect | Possible fix |
+|---|---|---|---|---|
+| No addresses in many countries | Data | 41 countries and territories have addresses. None in the UK, India, South Korea, Sweden, Ireland, Turkey, Indonesia, Nepal or Rwanda, nor in Bavaria | No house-number search | New sources. This project plans OSM addresses as an option |
+| No postcodes in several countries | Data | Italy, Japan, Taiwan, Colombia, Chile, New Zealand and Serbia have none; 21% of German addresses have one; 4.2% of Dutch addresses lack one | Postcode search is weaker | New sources |
+| Street names in capitals | Data, not normalised | Uruguay: every street ("CORONEL ESCRIBANO JUAN MANUEL PUENTES"). Rhode Island (US National Address Database): 94.5% of streets partly capitalised ("POST Road", "GARDEN CT Drive") | Search works; results look wrong | Normalise case for sources that are all in capitals. The adapters could title-case such names |
+| Placeholder street names | Data, not filtered | 2,510 Uruguayan streets are codes for "no name" ("UYCALDS_SN_003", SN = *sin nombre*) | Shown as a street name; matches nothing | Drop codes like `^[A-Z]+_SN_[0-9]+$` |
+| District qualifiers in street names | Data | "Phloxweg (Hohweg)" in Bremen (776 OSM addresses in the sample), "ECUADOR (BARRIO TRIANGULO)" in Uruguay | Mostly harmless for search, odd in results | Move the qualifier to an address level |
+| Addresses without a house number, or without a street | Data | 34M addresses without a number (mostly Brazil, Mexico); 7.0M with no street (villages in Poland, Czechia, Slovakia, the Baltics) | The first kind is skipped; the second is attached to its town | None needed for the second |
+| Street spelled differently from the road it lies on | Data | "Allmeindstrasse" / "Almeindstrasse"; 287 of 12,966 Liechtenstein addresses have no road with their street name within about 1 km | Address and street results disagree | Cross-theme checks |
+| No postcode features | Schema | Postcodes exist only as an attribute | The adapters derive postcode points from addresses and places | Postcode areas or points |
+| No number ranges along streets | Schema | Address points only | No interpolation between known numbers | n/a where points are complete |
+
+## Places
+
+| Gap | Kind | Evidence | Effect | Possible fix |
+|---|---|---|---|---|
+| Public facilities are thin | Data | Share of named OSM POIs with a place of a similar name nearby (sample, excluding Nepal and Rwanda): restaurants 69%, post offices 83%, but schools 29%, places of worship 27%, kindergartens 24%, police 15% | "School in X" or "police near me" misses many | More sources for public facilities. The base theme already has some schools |
+| Little coverage in some countries | Data | Nepal 6% and Rwanda 9% of named OSM POIs, including branded banks | Most POIs unsearchable | New sources |
+| Names in another script or language | Data | Some Japanese places are romanised ("Yamazaki Kizawa Bussan" for 木沢物産センター); about 300 of 104,000 Bremen places translated into English ("Robert Koch Pharmacy") | Search in the local language misses them | Keep the local name as primary, the other as a translation |
+| Odd broad categories | Schema | OSM bakeries become `casual_eatery` (83% of matches), post offices `shipping_or_delivery_service` (85%) | Broad-category search ("bakery") misses them | `taxonomy` is finer; the adapters use it |
+| Some places sit far from the right point | Data | The top "Rijksmuseum" place has the right address, but its point is about 2 km away | Wrong reverse results | Source quality |
+| The same school, campsite or park in both places and base | Data | 23%-52% of base schools, campsites, golf courses and stadiums have a same-named place nearby | Duplicates in results | Cross-theme linking |
+
+## Roads and base
+
+| Gap | Kind | Evidence | Effect | Possible fix |
+|---|---|---|---|---|
+| Road numbers come only from OSM route relations | Processing | A number tagged on the road itself is lost. In the sample, 0% of Corsica's numbered roads keep it ("D 69"; 8,298 major segments, none with `routes`), Rwanda 4%, Dorset 32% ("A35"); 90%-99% elsewhere | "A35" or "D 69" not found | Add each way `ref` to `routes` when no relation gives it, without a network |
+| No lighthouses; half of generic towers missing | Processing | 104 of 106 named OSM lighthouses missing; 75 of 159 `man_made=tower`, 13 of 22 communication towers | Landmarks not found | Add them to the base theme |
+| Some named protected areas missing | Processing (or a choice) | 23% of 124 in the sample, mostly water-protection zones and biosphere buffer zones | Minor | Check whether intended |
+| Rivers and roads come in pieces | Schema | The Maas is 112 records in the Netherlands | Duplicate results unless joined | The adapters join same-named pieces within about 2 km |
+| Names on only part of a segment | Schema | `names.rules` with `between` | Skipped by the adapters | n/a |
+
+Everything else that comes from OSM is copied faithfully. In the sample, 95%-100% of named rivers,
+lakes, parks, land use, peaks, islands, piers, artwork, rail lines, named buildings and named roads
+keep their names.
+
+## Geocoders
+
+Details in [findings.md](findings.md).
+
+| Gap | Tool | Effect |
+|---|---|---|
+| No documented input format for external data; ids must be OSM-style integers | Nominatim | The adapter pins to 5.3 and hashes ids |
+| Attribution always says "© OpenStreetMap contributors" | Nominatim | Wrong for this data |
+| Ranking only from Wikipedia | Nominatim | Overture's confidence and population are unused |
+| Category search finds one category at a time | Nominatim | "restaurant in Utrecht" may return only Turkish restaurants |
+| No unit field in the CSV importer | Pelias | Units are dropped (2.0M Dutch addresses have one) |
+| Placeholder and the point-in-polygon service take only Who's On First input, with integer ids | Pelias | Town results are labelled `whosonfirst`; `/v1/place` cannot find them |
+| Road numbers (`ref`) ignored | Photon | "A2" not found |
+| Japanese addresses written without spaces are not split | All three | "東京都大田区西糀谷三丁目17" finds nothing |
+| No incremental updates from Overture's changelog | All three (and the adapters) | Each release is a full re-import |

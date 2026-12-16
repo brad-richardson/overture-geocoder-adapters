@@ -50,5 +50,6 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 | Updates without a full re-import | No | No | No | Yes: stable GERS ids and a changelog with each release | On the roadmap |
 | Larger areas | Partial | Partial | Partial | Yes | The largest runs are the Netherlands (Nominatim and Pelias) and Japan (Pelias, 22.9M records). Photon has been run on Liechtenstein, Slovakia and Tokyo. A planet has not been tried |
 
-[findings.md](findings.md) explains the workarounds and what upstream changes would remove them, and
+[gaps.md](gaps.md) lists what is missing in Overture and the geocoders, [findings.md](findings.md) explains the
+workarounds and what upstream changes would remove them, and
 [ROADMAP.md](../ROADMAP.md) lists what comes next.
