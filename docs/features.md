@@ -21,7 +21,7 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 | Categories: "restaurant in Vaduz" | In testing | Partial | Not tested | Yes (taxonomy) | Pelias filters only by Overture's broad category |
 | Towns and other divisions | Yes | Yes | Yes | Yes | |
 | Streets | Yes | Yes | Yes | Yes | |
-| Road numbers: "A2" | Yes | Yes | No | Yes (`routes`) | Photon ignores Nominatim's `ref`. Numbers without letters ("401") are skipped, because they look like house numbers |
+| Road numbers: "A2" | Yes | Yes | No | Partly (`routes`) | Photon ignores Nominatim's `ref`. Numbers without letters ("401") are skipped, because they look like house numbers. Overture's `routes` come from OSM route relations only, so a number tagged only on the road itself is missing: none of Corsica's numbered roads ("D 69") have one, and a third of Dorset's ("A35") |
 | Rivers, lakes, parks, stations, peaks | Yes | Yes | Yes | Yes (base theme) | |
 | Bridges, towers, artwork, piers | Yes | Yes | Yes | Yes (base theme) | Bridges named after their road are left out: the road covers them |
 | Named buildings | Yes | Yes | Yes | Partial: few buildings have a name | Left out where a place with the same name is nearby |
