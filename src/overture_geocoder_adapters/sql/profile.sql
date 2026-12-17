@@ -67,6 +67,74 @@ WHERE coalesce(subtype, 'road') = 'road';
 CREATE OR REPLACE MACRO street_key(s) AS regexp_replace(
     regexp_replace(strip_accents(lower(s)), '\bst\.\s*', 'sankt ', 'g'), '[\s\-.,''’]', '', 'g');
 
+-- Address names as people write them. Many sources write every street in capitals ("VIA
+-- GIUSEPPE GARIBALDI", most of Italy, Spain, Brazil, Mexico, Australia), a few in lower case
+-- ("route d'amanzé"), and the US National Address Database often capitalises only the name
+-- ("HANCOCK ELM Street"). Such words get ordinary capitals. Kept as they are: Roman numerals,
+-- single letters ("Rua A") and, in a name otherwise in ordinary case, capitalised words of two
+-- or three letters, which are mostly abbreviations ("SW", "US", "ZAE").
+CREATE OR REPLACE MACRO small_words(cc) AS CASE
+    WHEN cc IN ('es', 'mx', 'co', 'cl', 'uy', 'ar', 'pe', 've', 'ec', 'bo', 'py', 'cr', 'pa', 'gt',
+                'hn', 'sv', 'ni', 'do', 'cu', 'pr')
+        -- with Catalan's for Spain: "Carrer de l'Església"
+        THEN ['de', 'del', 'la', 'las', 'los', 'el', 'al', 'y', 'e', 'dels', 'les', 'd', 'l']
+    WHEN cc IN ('br', 'pt', 'ao', 'mz', 'cv') THEN ['da', 'das', 'de', 'do', 'dos', 'e']
+    WHEN cc IN ('it', 'sm', 'va') THEN ['di', 'del', 'dei', 'degli', 'della', 'delle', 'dello', 'dell', 'd',
+                                       'da', 'dal', 'dalla', 'e', 'ed', 'al', 'alla', 'sul', 'sulla']
+    WHEN cc IN ('fr', 'mc', 'nc', 'pf', 're', 'gp', 'mq', 'gf', 'yt', 'pm', 'wf', 'bl', 'mf')
+        THEN ['de', 'du', 'des', 'la', 'le', 'les', 'd', 'l', 'et', 'à', 'au', 'aux', 'sur', 'sous']
+    WHEN cc IN ('us', 'ca', 'au', 'nz', 'gb', 'ie', 'sg', 'hk', 'za') THEN ['of', 'the', 'and']
+    ELSE [] END;
+
+-- Street types the US National Address Database abbreviates in capitals ("Barrett AVE").
+CREATE OR REPLACE MACRO street_type_abbreviations() AS [
+    'ALY', 'AVE', 'BLVD', 'BND', 'BYP', 'CIR', 'CT', 'CV', 'CYN', 'DR', 'EXPY', 'FWY', 'GRV', 'HTS',
+    'HWY', 'LN', 'LNDG', 'LOOP', 'MNR', 'PASS', 'PATH', 'PIKE', 'PKWY', 'PL', 'PLZ', 'PT', 'RD',
+    'RDG', 'ROW', 'RUN', 'SQ', 'ST', 'TER', 'TPKE', 'TRL', 'VW', 'WAY', 'XING'];
+
+-- t: the name split into words and what lies between them. every_word: the whole name is in
+-- capitals or in lower case, so every word is changed, not only words in capitals.
+CREATE OR REPLACE MACRO tidy_words(t, small, en, every_word) AS array_to_string(list_transform(t,
+    lambda w, i: CASE
+        WHEN NOT regexp_matches(w, '^\p{L}') THEN w
+        -- Otherwise only words in capitals change: those in a run of capitalised words with
+        -- one of four letters or more ("HANCOCK ELM Street"), small words and street types.
+        WHEN NOT every_word AND NOT (regexp_full_match(w, '\p{Lu}+') AND (
+             regexp_matches(regexp_extract(array_to_string(t[:i - 1], ''), '(?:\p{Lu}+[ ''’-])*$') || w
+                            || regexp_extract(array_to_string(t[i + 1:], ''), '^(?:[ ''’-]\p{Lu}+)*'), '\p{Lu}{4}')
+             OR (length(w) > 1 AND list_contains(small, lower(w)))
+             OR (en AND list_contains(street_type_abbreviations(), w)))) THEN w
+        WHEN length(w) > 1 AND regexp_full_match(w, 'X{0,3}(IX|IV|V?I{0,3})') THEN w
+        WHEN i > 1 AND list_contains(small, lower(w)) AND regexp_matches(array_to_string(t[i + 1:], ''), '\p{L}')
+            THEN lower(w)
+        WHEN i > 1 AND lower(w) = 's' AND t[i - 1] IN ('''', '’') THEN 's'  -- "AARON'S"
+        WHEN length(w) = 1 THEN upper(w)
+        WHEN i > 1 AND regexp_matches(t[i - 1], '[0-9]$') THEN lower(w)  -- "1ST"
+        WHEN en AND list_contains(['NE', 'NW', 'SE', 'SW', 'US'], upper(w)) THEN upper(w)
+        -- Route numbers: "SR 50", "FM 1960"
+        WHEN en AND length(w) = 2 AND regexp_matches(coalesce(t[i + 1], ''), '^ [0-9]') THEN upper(w)
+        WHEN en AND regexp_full_match(w, '(?i)mc\p{L}{2,}') THEN 'Mc' || upper(w[3]) || lower(w[4:])
+        ELSE upper(w[1]) || lower(w[2:]) END), '');
+
+-- Names that stand for "no name": "CALLE NINGUNO" (Mexico), "RUA SEM DENOMINACAO 3" (Brazil),
+-- "DISEMINADOS" (Spain: scattered houses), "UYCALDS_SN_003" (Uruguay, SN: sin nombre).
+CREATE OR REPLACE MACRO is_placeholder_name(s) AS regexp_full_match(s, '[A-Z0-9]+_SN_[0-9]+')
+    OR regexp_full_match(s, '(?i)(\p{L}+ |sin referencia )?(ninguno|sin nombre|sin referencia'
+                            || '|sem denomina[cç][aã]o|sem nome|diseminados?)( [0-9]+)?');
+
+-- An underscore stands for a space ("Route_du_villard", "CALLE REAL_") or, in the US, for an
+-- apostrophe ("O_Brien", "AARON_S Lane").
+CREATE OR REPLACE MACRO tidy_spaces(s) AS trim(regexp_replace(replace(
+    regexp_replace(regexp_replace(s, '\b([OD])_(\p{L})', '\1''\2', 'g'), '(\p{L})_([Ss])\b', '\1''\2', 'g'),
+    '_', ' '), '\s+', ' ', 'g'));
+
+CREATE OR REPLACE MACRO tidy_name(s, cc) AS CASE
+    WHEN s IS NULL OR is_placeholder_name(trim(s)) OR tidy_spaces(s) = '' THEN NULL
+    ELSE tidy_words(regexp_extract_all(tidy_spaces(s), '\p{L}+|[^\p{L}]+'), small_words(cc),
+                    cc IN ('us', 'ca', 'au', 'nz', 'gb', 'ie', 'sg', 'hk', 'za'),
+                    (regexp_matches(s, '\p{Lu}\p{Lu}') AND NOT regexp_matches(s, '\p{Ll}'))
+                    OR (regexp_matches(s, '\p{Ll}') AND NOT regexp_matches(s, '\p{Lu}'))) END;
+
 -- address_levels run from largest to smallest, so the last one is the most local.
 -- Villages without street names are common: there street is null and the house number
 -- belongs to the town itself.
@@ -78,12 +146,26 @@ WITH road AS (
            geometry
     FROM geo_street WHERE is_named
 ),
-address AS (
-    SELECT id, source, trim(number) AS number, nullif(trim(street), '') AS street, unit, postcode,
+raw AS (
+    SELECT id, source, trim(number) AS number, street, unit, postcode,
            coalesce(postal_city, address_levels[-1].value) AS city,
            lower(country) AS country, geometry
     FROM in_address
-    WHERE trim(number) <> '' AND (trim(street) <> '' OR city IS NOT NULL)
+    WHERE trim(number) <> ''
+),
+-- Each name once: there are far fewer names than addresses.
+tidy AS (
+    SELECT name, country, tidy_name(name, country) AS tidy
+    FROM (SELECT street AS name, country FROM raw UNION SELECT city, country FROM raw)
+    WHERE name IS NOT NULL
+),
+address AS (
+    SELECT r.id, r.source, r.number, s.tidy AS street, r.unit, r.postcode, c.tidy AS city,
+           r.country, r.geometry
+    FROM raw r
+    LEFT JOIN tidy s ON s.name = r.street AND s.country IS NOT DISTINCT FROM r.country
+    LEFT JOIN tidy c ON c.name = r.city AND c.country IS NOT DISTINCT FROM r.country
+    WHERE s.tidy IS NOT NULL OR c.tidy IS NOT NULL
 ),
 matched AS (
     SELECT DISTINCT a.id FROM address a JOIN road r

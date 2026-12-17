@@ -205,7 +205,9 @@ builds.
    columns are fine. Schema errors stop the build before any import starts. The column types are
    generated from [Overture's published models](https://pypi.org/project/overture-schema/).
 2. **`sql/profile.sql`** turns the inputs into plain geocoding records. It knows nothing about
-   Nominatim, so other geocoders can reuse it.
+   Nominatim, so other geocoders can reuse it. Street and town names written in capitals or lower
+   case get ordinary capitals ("VIA DELL'ORTO" becomes "Via dell'Orto"), and placeholder names
+   such as "CALLE NINGUNO" are dropped ([docs/gaps.md](docs/gaps.md#addresses)).
    **`sql/features.sql`** adds rivers, parks, stations, peaks and other named features, and joins
    the pieces of a river into one record.
 3. **`sql/nominatim.sql`** maps those records to Nominatim's input table, and writes the phrases for
