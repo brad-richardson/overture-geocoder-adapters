@@ -118,6 +118,34 @@ The towns did not gain from their postcode: Pelias answers a search for a town a
 placeholder service, which has no postcodes. Searches that go through Elasticsearch, and Nominatim,
 can use it.
 
+### Pelias rebuilt again, France
+
+France was built and imported once more with the later changes, which are listed under
+[Germany](#pelias-rebuilt-again).
+
+| | Overture → Pelias, first fixes | now | now, asked in French |
+|---|---|---|---|
+| Checks passed, the same 8,994 | 6,160 (68%) | 6,107 (68%) | 6,132 (68%) |
+| With the 3,249 checks that have a focus point | 8,475 of 12,242 (69%) | 8,422 of 12,242 (69%) | 8,447 of 12,242 (69%) |
+| Build, then import | 21 min, then 47 min | 22 min, then 39 min | |
+| Peak memory | 10.1 GiB (Elasticsearch) | 11.2 GiB (Elasticsearch) | |
+
+The score went down by 53: 86 checks got worse and 33 better. The 86:
+
+- **28 expect a former commune.** The address found is right, and is now in the merged commune
+  (Le Malesherbois, not Malesherbes; Sèvremoine, not Torfou). This is the intended effect of taking the smaller
+  town only in Germany. The former commune is still in the record, as the neighbourhood.
+- **25 are in Dunkerque,** whose English name in Overture is "Dunkirk". The checks name no language, so
+  Pelias answers in English. Asked in French, all 25 pass and no other check changes.
+- **24 are ties.** Several towns have the same number and street, and the search has only a
+  postcode they share, or one that Overture gives to none of them. The expected address is among the results,
+  not first.
+- **9 others:** 5 misspelled towns or cut-off postcodes, 3 public buildings and one street.
+
+Of the 33 better, many are ties too, so those that moved either way say little. The others include
+streets found by their new postcode ("Rue du Sénéchal 59163 Condé-sur-l'Escaut") and "Parigi",
+which now finds Paris by its Italian name.
+
 ## Germany
 
 "Town points" is the build that keeps a town's point beside its area (see below). Pelias is the
@@ -266,8 +294,7 @@ Germany was built and imported once more, with five changes:
 - A street has the postcode of its addresses, if they all share one.
 - Places have preferred names in the languages Pelias is built for.
 - The smaller of two towns is taken only in Germany, where municipalities belong to associations. In
-  France the merged commune is the town, even where a check still expects the former one. France
-  has not been rebuilt with this.
+  France the merged commune is the town, even where a check still expects the former one.
 
 | | Overture → Pelias, first fixes | now |
 |---|---|---|
