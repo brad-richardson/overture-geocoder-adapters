@@ -3,8 +3,8 @@
 -- Overture division subtypes and Pelias admin layers share most of their names.
 CREATE OR REPLACE TABLE division_layer AS
 SELECT d.id, coalesce(own.layer, dflt.layer) AS layer
-FROM geo_division d
-LEFT JOIN pelias_layer own ON own.country = d.country AND own.subtype = d.subtype
+FROM geo_division g JOIN division_shape d USING (id)
+LEFT JOIN pelias_layer own ON own.country = g.country AND own.subtype = d.subtype
 LEFT JOIN pelias_layer dflt ON dflt.country = '*' AND dflt.subtype = d.subtype;
 
 -- Placeholder, the Pelias service that resolves town names, only takes integer
@@ -162,21 +162,21 @@ FROM best WHERE division_id IS NOT NULL AND n >= 0.9 * total GROUP BY ALL;
 
 -- Divisions as Who's On First properties. Placeholder's build input is one of these per line.
 CREATE OR REPLACE VIEW wof_division AS
-SELECT d.id, layer, is_area, geometry, coalesce(p.parents, MAP {}) AS parents, to_json({
+SELECT d.id, layer, s.is_area, s.geometry, coalesce(p.parents, MAP {}) AS parents, to_json({
     'wof:id': int_id('division/' || d.id), 'wof:name': d.names['name'], 'wof:placetype': l.layer,
     'wof:country': upper(country), 'iso:country': upper(country),
     'ne:iso_a2': CASE WHEN l.layer = 'country' THEN upper(country) END,
     'wof:country_alpha3': CASE WHEN l.layer = 'country' THEN upper(country) END,
     'mz:population': population, 'mz:is_current': 1,
     'geom:latitude': ST_Y(label_point), 'geom:longitude': ST_X(label_point),
-    'geom:area': ST_Area(geometry),
-    'geom:bbox': concat_ws(',', ST_XMin(geometry), ST_YMin(geometry), ST_XMax(geometry), ST_YMax(geometry)),
+    'geom:area': ST_Area(s.geometry),
+    'geom:bbox': concat_ws(',', ST_XMin(s.geometry), ST_YMin(s.geometry), ST_XMax(s.geometry), ST_YMax(s.geometry)),
     'name:und_x_variant': list_distinct(list_concat(
         string_split(array_to_string(map_values(d.names), ';'), ';'), coalesce(ta.names, []))),
     'wof:hierarchy': [map_from_entries(list_transform(map_entries(coalesce(p.parents, MAP {})),
         lambda e: {'k': e.key || '_id', 'v': e.value[1].id::BIGINT}))]
 }) AS properties
-FROM geo_division d JOIN division_layer l USING (id)
+FROM geo_division d JOIN division_layer l USING (id) JOIN division_shape s USING (id)
 LEFT JOIN record_key k ON k.feature_type = 'division' AND k.id = d.id
 LEFT JOIN contained p USING (divisions)
 LEFT JOIN town_alias ta ON ta.division_id = int_id('division/' || d.id)::VARCHAR;

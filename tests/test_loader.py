@@ -533,3 +533,48 @@ def test_a_town_gets_the_postcode_its_addresses_use(tmp_path, con):
     with open(tmp_path / "pel" / "pelias.csv", newline="") as f:
         towns = {r["id"]: r["postcode"] for r in csv.DictReader(f) if r["layer"] == "locality"}
     assert sorted(towns.values()) == ["", "", "62000"]
+
+
+def test_pelias_gives_a_city_its_county_area_and_makes_districts_boroughs(tmp_path, con):
+    # As in Germany: the town Köln is a point, its area is the county Köln with the same
+    # wikidata id, and the district Innenstadt is typed as a town with an area of its own.
+    county = "ST_GeomFromText('POLYGON((6.8 50.8, 7.1 50.8, 7.1 51.1, 6.8 51.1, 6.8 50.8))')"
+    district = (
+        "ST_GeomFromText('POLYGON((6.93 50.92, 6.97 50.92, 6.97 50.96, 6.93 50.96, 6.93 50.92))')"
+    )
+    village = "ST_GeomFromText('POLYGON((8 50, 8.1 50, 8.1 50.1, 8 50.1, 8 50))')"
+    # A Verbandsgemeinde is typed as a town too, but the villages in it are real towns.
+    group = "ST_GeomFromText('POLYGON((7.9 49.9, 8.2 49.9, 8.2 50.2, 7.9 50.2, 7.9 49.9))')"
+    write(con, tmp_path / "d.parquet", """SELECT id, subtype, {'primary': name} AS names, wikidata,
+        'DE' AS country, ST_Point(x, y) AS geometry FROM (VALUES
+        ('k', 'locality', 'Köln', 'Q365', 6.95, 50.94), ('kc', 'county', 'Köln', 'Q365', 6.95, 50.94),
+        ('i', 'locality', 'Innenstadt', 'Q446857', 6.95, 50.94),
+        ('v', 'locality', 'Dorf', NULL, 8.05, 50.05), ('g', 'locality', 'Land', NULL, 8.15, 50.15))
+        t(id, subtype, name, wikidata, x, y)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        CASE id WHEN 'kc' THEN {county} WHEN 'i' THEN {district} WHEN 'v' THEN {village}
+                ELSE {group} END AS geometry
+        FROM '{tmp_path / "d.parquet"}' WHERE id <> 'k'""")  # fmt: skip
+    write(con, tmp_path / "a.parquet", """SELECT id, '1' AS number, 'Weg' AS street, town AS postal_city,
+        'DE' AS country, ST_Point(x, y) AS geometry FROM (VALUES
+        ('a', 'Köln', 6.95, 50.94), ('b', NULL, 6.85, 50.85), ('c', NULL, 8.05, 50.05)) t(id, town, x, y)""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet"),
+                 ("m", "address", "a.parquet"))  # fmt: skip
+    build(cfg, tmp_path / "out", "pelias")
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        found = {r["id"]: r for r in csv.DictReader(f)}
+
+    def parents(key):
+        return {k: [p["name"] for p in v] for k, v in json.loads(found[key]["parent_json"]).items()}
+
+    by_overture_id = {json.loads(r["addendum_json_overture"])["id"]: r for r in found.values()}
+    assert by_overture_id["i"]["layer"] == "borough"
+    assert by_overture_id["v"]["layer"] == "locality"
+    assert parents("a")["locality"] == ["Köln"] and parents("a")["borough"] == ["Innenstadt"]
+    # Outside the district, and naming no town, it is still in Köln.
+    assert parents("b")["locality"] == ["Köln"] and "borough" not in parents("b")
+    # Dorf stays a town, and the smaller of the two towns around the address is its town.
+    assert by_overture_id["g"]["layer"] == "locality" and parents("c")["locality"] == ["Dorf"]
+    db = sqlite3.connect(tmp_path / "out" / "sqlite" / "whosonfirst-data-overture.db")
+    names = {r[0] for r in db.execute("SELECT name FROM spr WHERE placetype = 'locality'")}
+    assert names == {"Köln", "Dorf", "Land"}
