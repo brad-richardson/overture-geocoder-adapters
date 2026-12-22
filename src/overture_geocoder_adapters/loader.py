@@ -34,6 +34,15 @@ DEFAULT_LAYERS = {
     "localadmin": "localadmin", "locality": "locality", "borough": "borough",
     "macrohood": "neighbourhood", "neighborhood": "neighbourhood", "microhood": "neighbourhood",
 }  # fmt: skip
+# Where a country's Overture subtypes mean something else. A config's own layers for the
+# country are added to these.
+# - France's 320 localadmin divisions are arrondissements, which hold dozens of communes,
+#   not communes. As localadmin, Pelias takes "Cambrai" in "14 rue Neuve, Cambrai" to mean
+#   the arrondissement too, and answers with the 14 rue Neuve of a village near Cambrai.
+#   Pelias matches a named town against a record's locality, localadmin and macrocounty, and
+#   against its county only when no town matched. As county they stay searchable on their
+#   own, and records keep the département as their county.
+COUNTRY_LAYERS = {"FR": {"localadmin": "county"}}
 
 
 class SchemaError(ValueError):
@@ -394,7 +403,9 @@ def _write_wof_sqlite(con, path: Path) -> None:
 
 def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
     options = config.get("pelias", {})
-    layers = options.get("layers", {})
+    layers = {c.upper(): dict(m) for c, m in COUNTRY_LAYERS.items()}
+    for country, mapping in options.get("layers", {}).items():
+        layers.setdefault(country.upper(), {}).update(mapping)
     _per_country(con, "pelias_layer", "layer", DEFAULT_LAYERS, layers)
     con.execute(f"CREATE MACRO int_id(key) AS {_hash_sql('key')}")
     con.execute(_sql("hierarchy.sql"))

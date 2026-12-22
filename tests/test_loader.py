@@ -578,3 +578,31 @@ def test_pelias_gives_a_city_its_county_area_and_makes_districts_boroughs(tmp_pa
     db = sqlite3.connect(tmp_path / "out" / "sqlite" / "whosonfirst-data-overture.db")
     names = {r[0] for r in db.execute("SELECT name FROM spr WHERE placetype = 'locality'")}
     assert names == {"Köln", "Dorf", "Land"}
+
+
+def test_pelias_takes_french_arrondissements_for_what_they_are(tmp_path, con):
+    # Overture's French localadmin is the arrondissement: Cambrai's holds Cambrai and Honnecourt.
+    arr = "ST_GeomFromText('POLYGON((3 50, 3.4 50, 3.4 50.4, 3 50.4, 3 50))')"
+    dep = "ST_GeomFromText('POLYGON((2 49, 4 49, 4 51, 2 51, 2 49))')"
+    write(con, tmp_path / "d.parquet", """SELECT id, subtype, {'primary': name} AS names, country,
+        ST_Point(x, 50.1) AS geometry
+        FROM (VALUES ('arr', 'localadmin', 'Cambrai', 'FR', 3.2), ('h', 'locality', 'Honnecourt', 'FR', 3.1),
+                     ('nord', 'county', 'Nord', 'FR', 3.3),
+                     ('vaduz', 'localadmin', 'Vaduz', 'LI', 9.5)) t(id, subtype, name, country, x)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        country, CASE id WHEN 'arr' THEN {arr} WHEN 'nord' THEN {dep} ELSE ST_Buffer(geometry, 0.02) END
+        AS geometry
+        FROM '{tmp_path / "d.parquet"}'""")  # fmt: skip
+    write(con, tmp_path / "a.parquet", """SELECT 'a' AS id, '14' AS number, 'Rue Neuve' AS street,
+        'FR' AS country, ST_Point(3.1, 50.1) AS geometry""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet"),
+                 ("m", "address", "a.parquet"))  # fmt: skip
+    build(cfg, tmp_path / "out", "pelias")
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        found = {json.loads(r["addendum_json_overture"])["id"]: r for r in csv.DictReader(f)}
+    assert found["arr"]["layer"] == "county" and found["vaduz"]["layer"] == "localadmin"
+    # The address's county is the département; Pelias never compares "Cambrai" with it.
+    parents = json.loads(found["a"]["parent_json"])
+    assert [p["name"] for p in parents["county"]] == ["Nord"]
+    assert "localadmin" not in parents and "macrocounty" not in parents
+    assert parents["locality"][0]["name"] == "Honnecourt"
