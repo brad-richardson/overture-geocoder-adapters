@@ -161,8 +161,9 @@ SELECT division_id, list(city ORDER BY city) AS names
 FROM best WHERE division_id IS NOT NULL AND n >= 0.9 * total GROUP BY ALL;
 
 -- Divisions as Who's On First properties. Placeholder's build input is one of these per line.
+-- preferred_names, made by the loader, gives the name in each language Pelias is built for.
 CREATE OR REPLACE VIEW wof_division AS
-SELECT d.id, layer, s.is_area, s.geometry, coalesce(p.parents, MAP {}) AS parents, to_json({
+SELECT d.id, layer, s.is_area, s.geometry, coalesce(p.parents, MAP {}) AS parents, json_merge_patch(to_json({
     'wof:id': int_id('division/' || d.id), 'wof:name': d.names['name'], 'wof:placetype': l.layer,
     'wof:country': upper(country), 'iso:country': upper(country),
     'ne:iso_a2': CASE WHEN l.layer = 'country' THEN upper(country) END,
@@ -175,7 +176,7 @@ SELECT d.id, layer, s.is_area, s.geometry, coalesce(p.parents, MAP {}) AS parent
         string_split(array_to_string(map_values(d.names), ';'), ';'), coalesce(ta.names, []))),
     'wof:hierarchy': [map_from_entries(list_transform(map_entries(coalesce(p.parents, MAP {})),
         lambda e: {'k': e.key || '_id', 'v': e.value[1].id::BIGINT}))]
-}) AS properties
+}), preferred_names(d.names)) AS properties
 FROM geo_division d JOIN division_layer l USING (id) JOIN division_shape s USING (id)
 LEFT JOIN record_key k ON k.feature_type = 'division' AND k.id = d.id
 LEFT JOIN contained p USING (divisions)

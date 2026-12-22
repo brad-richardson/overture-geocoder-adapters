@@ -402,6 +402,13 @@ def _write_wof_sqlite(con, path: Path) -> None:
             db.executemany("INSERT INTO spr VALUES (?, ?, ?, ?, ?, 0, 0)", [r[:5] for r in batch])
 
 
+# The ISO 639-3 codes Pelias names languages by.
+ISO_639_3 = {"en": "eng", "de": "deu", "fr": "fra", "it": "ita", "es": "spa", "pt": "por",
+             "nl": "nld", "pl": "pol", "cs": "ces", "da": "dan", "sv": "swe", "nb": "nob",
+             "fi": "fin", "ru": "rus", "uk": "ukr", "ja": "jpn", "zh": "zho", "ko": "kor",
+             "ar": "ara", "tr": "tur", "el": "ell", "hu": "hun", "ro": "ron"}  # fmt: skip
+
+
 def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
     options = config.get("pelias", {})
     layers = {c.upper(): dict(m) for c, m in COUNTRY_LAYERS.items()}
@@ -409,12 +416,19 @@ def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
         layers.setdefault(country.upper(), {}).update(mapping)
     _per_country(con, "pelias_layer", "layer", DEFAULT_LAYERS, layers)
     con.execute(f"CREATE MACRO int_id(key) AS {_hash_sql('key')}")
-    con.execute(_sql("division_shape.sql"))
-    con.execute(_sql("hierarchy.sql"))
-    con.execute(_sql("pelias.sql"))
     languages = [x.lower() for x in options.get("languages", ["en", "de", "fr", "it"])]
     if bad := [x for x in languages if not re.fullmatch("[a-z]{2}", x)]:
         raise SchemaError(f"pelias.languages must be two-letter codes: {bad}")
+    # Pelias labels a result in the language asked for from these Who's On First names.
+    # A null value drops out when merged into the record.
+    preferred = ", ".join(
+        [f"'name:{ISO_639_3[x]}_x_preferred': CASE WHEN n['name:{x}'] IS NOT NULL THEN [n['name:{x}']] END"
+         for x in languages if x in ISO_639_3] or ["'_': NULL"]
+    )  # fmt: skip
+    con.execute(f"CREATE MACRO preferred_names(n) AS to_json({{{preferred}}})")
+    con.execute(_sql("division_shape.sql"))
+    con.execute(_sql("hierarchy.sql"))
+    con.execute(_sql("pelias.sql"))
     names = ", ".join(f"names['name:{x}'] AS name_{x}" for x in languages)
     con.execute(
         f"""COPY (

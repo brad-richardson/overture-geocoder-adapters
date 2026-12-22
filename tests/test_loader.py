@@ -253,6 +253,23 @@ def test_pelias_learns_town_names_missing_from_divisions(tmp_path, con):
     assert sorted(json.loads(row)["name:und_x_variant"]) == ["Gamprin", "Gamprin-Bendern"]
 
 
+def test_pelias_names_divisions_in_the_languages_it_serves(tmp_path, con):
+    # Pelias labels a result in the language asked for from these; without them a search in
+    # English says "Deutschland".
+    write(
+        con,
+        tmp_path / "d.parquet",
+        """SELECT 'c' AS id, 'country' AS subtype, 'DE' AS country, ST_Point(10, 51) AS geometry,
+        {'primary': 'Deutschland', 'common': MAP {'en': 'Germany', 'fr': 'Allemagne', 'es': 'Alemania'}}
+        AS names""",
+    )
+    build(config(tmp_path, ("m", "division", "d.parquet")), tmp_path / "out", "pelias")
+    (row,) = (tmp_path / "out" / "wof.extract").read_text().splitlines()
+    preferred = {k: v for k, v in json.loads(row).items() if k.endswith("_x_preferred")}
+    # Spanish is not one of the languages Pelias is built for here.
+    assert preferred == {"name:eng_x_preferred": ["Germany"], "name:fra_x_preferred": ["Allemagne"]}
+
+
 def test_pelias_uses_the_hierarchy_a_division_declares(tmp_path, con):
     # The hamlet lies outside its village's polygon, and both are localities. Location
     # alone could not connect them; the declared hierarchy does.
