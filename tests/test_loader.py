@@ -512,3 +512,24 @@ def test_a_town_with_an_area_keeps_its_point(tmp_path, con):
         node = next(r for r in csv.DictReader(f) if r["osm_type"] == "N")
     assert con.execute(f"SELECT ST_AsText(ST_GeomFromHEXWKB('{node['geometry']}'))").fetchone()[0] == (
         "POINT (9.2 47.3)")  # fmt: skip
+
+
+def test_a_town_gets_the_postcode_its_addresses_use(tmp_path, con):
+    write(con, tmp_path / "d.parquet", """SELECT id, 'locality' AS subtype, {'primary': name} AS names,
+        'FR' AS country, ST_Point(x, 45.0) AS geometry FROM (VALUES
+        ('one', 'Arras', 5.0), ('far', 'Arras', 9.0), ('many', 'Toulouse', 6.0)) t(id, name, x)""")  # fmt: skip
+    # Arras: 9 of 10 addresses use 62000. Toulouse: no postcode is used by most of them. The
+    # other Arras is 4 degrees away, so it counts none of these.
+    write(con, tmp_path / "a.parquet", """SELECT town || i AS id, '1' AS number, 'Rue' AS street,
+        CASE WHEN town = 'Toulouse' THEN '3' || (i % 3) || '000' WHEN i = 0 THEN '62001'
+             ELSE '62000' END AS postcode, town AS postal_city, 'FR' AS country,
+        ST_Point(CASE town WHEN 'Arras' THEN 5.01 ELSE 6.01 END, 45.0) AS geometry
+        FROM range(10) r(i), (VALUES ('Arras'), ('Toulouse')) t(town)""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "address", "a.parquet"))
+    build(cfg, tmp_path / "nom")
+    found = {k: json.loads(v["address"]).get("postcode") for k, v in rows(tmp_path / "nom").items()}
+    assert (found["one"], found["far"], found["many"]) == ("62000", None, None)
+    build(cfg, tmp_path / "pel", "pelias")
+    with open(tmp_path / "pel" / "pelias.csv", newline="") as f:
+        towns = {r["id"]: r["postcode"] for r in csv.DictReader(f) if r["layer"] == "locality"}
+    assert sorted(towns.values()) == ["", "", "62000"]

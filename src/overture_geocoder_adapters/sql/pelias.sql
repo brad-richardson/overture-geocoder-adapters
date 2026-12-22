@@ -80,9 +80,9 @@ CREATE OR REPLACE MACRO categories(l) AS
 CREATE OR REPLACE VIEW pelias_rows AS
 WITH division AS (
     SELECT d.source, l.layer, d.id, 'division' AS feature_type, names,
-           NULL AS housenumber, NULL AS street, NULL AS postcode, NULL::VARCHAR[] AS categories,
+           NULL AS housenumber, NULL AS street, tp.postcode, NULL::VARCHAR[] AS categories,
            greatest(population, 1) AS popularity, label_point AS point, NULL::VARCHAR AS part
-    FROM geo_division d JOIN division_layer l USING (id)
+    FROM geo_division d JOIN division_layer l USING (id) LEFT JOIN geo_town_postcode tp USING (id)
 ),
 street AS (
     -- Pelias wants one record per street, not one per segment.

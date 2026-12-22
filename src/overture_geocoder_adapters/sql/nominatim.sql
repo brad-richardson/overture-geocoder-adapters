@@ -48,8 +48,9 @@ WITH division_kind AS (
                 WHEN d.subtype IN ('macroregion', 'region') THEN 'state'
                 WHEN d.subtype IN ('macrocounty', 'county') THEN 'county'
                 WHEN d.subtype = 'localadmin' THEN 'municipality'
-                ELSE d.subtype END AS place
-    FROM geo_division d
+                ELSE d.subtype END AS place,
+           tp.postcode AS town_postcode
+    FROM geo_division d LEFT JOIN geo_town_postcode tp USING (id)
 ),
 division AS (
     SELECT CASE WHEN is_area THEN 'R' ELSE 'N' END AS osm_type, d.id, source, 'division' AS feature_type,
@@ -57,7 +58,7 @@ division AS (
            CASE WHEN is_area THEN 'administrative' ELSE place END AS type,
            names AS name,
            CASE WHEN is_area THEN coalesce(own.level, dflt.level, 15) ELSE 15 END AS admin_level,
-           clean(MAP {'country': d.country}) AS address,
+           clean(MAP {'country': d.country, 'postcode': town_postcode}) AS address,
            -- An area also names its kind of place, which with the node below lets Nominatim
            -- link the two, as it links an OSM boundary to its town's node.
            MAP {'wikidata': wikidata, 'population': population::VARCHAR,
@@ -69,7 +70,8 @@ division AS (
     -- The town's own point, for an area: Nominatim then shows the area at the town centre, not
     -- at the middle of its shape, and ranks it as a town rather than by its admin level.
     UNION ALL
-    SELECT 'N', id, source, 'division', 'place', place, names, 15, clean(MAP {'country': country}),
+    SELECT 'N', id, source, 'division', 'place', place, names, 15,
+           clean(MAP {'country': country, 'postcode': town_postcode}),
            MAP {'wikidata': wikidata, 'population': population::VARCHAR}, label_point
     FROM division_kind WHERE is_area AND ST_Intersects(geometry, label_point)  -- else no link
 ),
