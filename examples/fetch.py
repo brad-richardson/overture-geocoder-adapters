@@ -85,8 +85,21 @@ if not config.exists():
         f'[[source]]\nname = "overture"\ntype = "{x}"\npath = "{out.name}/{x}.parquet"\n'
         for x in found
     ]
-    config.write_text(
-        "# Leaves out places Overture is not sure exist.\n[places]\nmin_confidence = 0.3\n\n"
-        + "\n".join(sources)
-    )
+    text = "# Leaves out places Overture is not sure exist.\n[places]\nmin_confidence = 0.3\n\n"
+    # Where regions are the size of towns, and few smaller divisions have an area, the regions are the
+    # towns (Andorra, Liechtenstein). The build then has to be told.
+    towns = con.execute(f"""
+        WITH a AS (SELECT country, subtype, division_id,
+                          ST_Area(geometry) * 111.3 ^ 2 * cos(radians(ST_Y(ST_Centroid(geometry)))) AS km2
+                   FROM '{out}/division_area.parquet' WHERE class IS DISTINCT FROM 'maritime')
+        SELECT country FROM a GROUP BY country
+        HAVING sum(km2) FILTER (subtype = 'region') < 150 * count(DISTINCT division_id) FILTER (subtype = 'region')
+           AND coalesce(sum(km2) FILTER (subtype IN ('county', 'localadmin', 'locality')), 0)
+               < 0.5 * sum(km2) FILTER (subtype = 'region')""").fetchall()
+    for (code,) in towns:
+        text += (
+            f"# The towns of {code} are `region` divisions in Overture.\n"
+            f'[admin_levels.{code}]\nregion = 8\n[pelias.layers.{code}]\nregion = "locality"\n\n'
+        )
+    config.write_text(text + "\n".join(sources))
 print(f"Next: uv run overture-geocoder-adapters build {config}")

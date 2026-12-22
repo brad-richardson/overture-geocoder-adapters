@@ -61,7 +61,8 @@ If you search for an address exactly as Overture writes it, both engines find it
   engine and half a day; [what it took](../README.md#a-large-country).
 - **New data:** Overture publishes about once a month. Nominatim and Pelias can take only the changes
   ([how](../README.md#updating-to-a-new-release)).
-- **Other countries** can need a setting or two. In Liechtenstein, for example, towns are what
-  Overture calls regions. Search for a few towns you know before you trust the rest.
+- **Other countries** can need a setting or two. In Andorra or Slovenia, for example, the towns are what
+  Overture calls regions; `fetch.py` sees that and writes the setting. Even so, Nominatim gives "Andorra la
+  Vella" 1.8 km from its centre. Search for a few towns you know before you trust the rest.
 
 [features.md](features.md) lists every feature by engine, and [gaps.md](gaps.md) what is missing in the data and why.
