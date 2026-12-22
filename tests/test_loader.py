@@ -270,6 +270,26 @@ def test_pelias_names_divisions_in_the_languages_it_serves(tmp_path, con):
     assert preferred == {"name:eng_x_preferred": ["Germany"], "name:fra_x_preferred": ["Allemagne"]}
 
 
+def test_pelias_does_not_give_a_village_the_translated_name_of_its_town(tmp_path, con):
+    # Pelias renames a place to the translation of its parent of the same kind.
+    path = pelias_rows(tmp_path, con, [
+        ("de", "country", "Deutschland", "DE", None, None, 8, 50, 1.0),
+        ("a", "locality", "Alsfeld", "DE", "town", None, 8, 50, 0.4),
+        ("v", "locality", "Altenburg", "DE", "village", None, 8.1, 50.1, None),
+    ], extra=""", CASE WHEN id = 'v' THEN [[{'division_id': 'de'}, {'division_id': 'a'}, {'division_id': 'v'}]]
+        END AS hierarchies""")  # fmt: skip
+    text = path.with_name("d.parquet")
+    con.execute(f"CREATE TABLE d AS SELECT * REPLACE ({{'primary': names.primary, 'common': "
+                f"MAP {{'en': 'English ' || names.primary}}}} AS names) FROM '{text}'")  # fmt: skip
+    write(con, text, "FROM d")
+    build(path, tmp_path / "out", "pelias")
+    records = map(json.loads, (tmp_path / "out" / "wof.extract").read_text().splitlines())
+    english = {r["wof:name"]: r.get("name:eng_x_preferred") for r in records}
+    assert english == {
+        "Deutschland": ["English Deutschland"], "Alsfeld": None, "Altenburg": ["English Altenburg"],
+    }  # fmt: skip
+
+
 def test_pelias_uses_the_hierarchy_a_division_declares(tmp_path, con):
     # The hamlet lies outside its village's polygon, and both are localities. Location
     # alone could not connect them; the declared hierarchy does.
@@ -654,3 +674,31 @@ def test_pelias_takes_french_arrondissements_for_what_they_are(tmp_path, con):
     assert [p["name"] for p in parents["county"]] == ["Nord"]
     assert "localadmin" not in parents and "macrocounty" not in parents
     assert parents["locality"][0]["name"] == "Honnecourt"
+
+
+SQUARE = "ST_MakeEnvelope({0}, {1}, {0} + {2}, {1} + {2})"
+
+
+def pelias_rows(tmp_path, con, divisions, extra="", **others):
+    """Build Pelias from (id, subtype, name, country, class, population, x, y, size) divisions.
+    A size of null makes a division without an area."""
+    values = ", ".join(str(d).replace("None", "NULL") for d in divisions)
+    write(con, tmp_path / "d.parquet", f"""SELECT id, subtype, {{'primary': name}} AS names, country, class,
+        population::INT AS population, ST_Point(x + coalesce(size, 0) / 2, y + coalesce(size, 0) / 2)
+        AS geometry, x, y, size {extra}
+        FROM (VALUES {values}) t(id, subtype, name, country, class, population, x, y, size)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        country, {SQUARE.format("x", "y", "size")} AS geometry
+        FROM '{tmp_path / "d.parquet"}' WHERE size IS NOT NULL""")  # fmt: skip
+    sources = [("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")]
+    for kind, query in others.items():
+        write(con, tmp_path / f"{kind}.parquet", query)
+        sources.append(("m", kind, f"{kind}.parquet"))
+    path = config(tmp_path, *sources)
+    return path
+
+
+def built(tmp_path, path, out="out"):
+    build(path, tmp_path / out, "pelias")
+    with open(tmp_path / out / "pelias.csv", newline="") as f:
+        return {json.loads(r["addendum_json_overture"])["id"]: r for r in csv.DictReader(f)}

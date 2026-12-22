@@ -162,6 +162,14 @@ FROM best WHERE division_id IS NOT NULL AND n >= 0.9 * total GROUP BY ALL;
 
 -- Divisions as Who's On First properties. Placeholder's build input is one of these per line.
 -- preferred_names, made by the loader, gives the name in each language Pelias is built for.
+-- A division with others of its own kind inside gets none: Pelias expects a place to have no
+-- parent of its own kind, and would give the village Altenburg in Alsfeld the translated name of
+-- its parent, "Alsfeld".
+CREATE OR REPLACE TABLE same_layer_parent AS
+SELECT DISTINCT p.parents[l.layer][1].id AS id
+FROM division_layer l JOIN record_key k ON k.feature_type = 'division' AND k.id = l.id
+JOIN contained p USING (divisions) WHERE p.parents[l.layer] IS NOT NULL;
+
 CREATE OR REPLACE VIEW wof_division AS
 SELECT d.id, layer, s.is_area, s.geometry, coalesce(p.parents, MAP {}) AS parents, json_merge_patch(to_json({
     'wof:id': int_id('division/' || d.id), 'wof:name': d.names['name'], 'wof:placetype': l.layer,
@@ -176,7 +184,8 @@ SELECT d.id, layer, s.is_area, s.geometry, coalesce(p.parents, MAP {}) AS parent
         string_split(array_to_string(map_values(d.names), ';'), ';'), coalesce(ta.names, []))),
     'wof:hierarchy': [map_from_entries(list_transform(map_entries(coalesce(p.parents, MAP {})),
         lambda e: {'k': e.key || '_id', 'v': e.value[1].id::BIGINT}))]
-}), preferred_names(d.names)) AS properties
+}), CASE WHEN int_id('division/' || d.id)::VARCHAR IN (FROM same_layer_parent) THEN '{}'
+         ELSE preferred_names(d.names) END) AS properties
 FROM geo_division d JOIN division_layer l USING (id) JOIN division_shape s USING (id)
 LEFT JOIN record_key k ON k.feature_type = 'division' AND k.id = d.id
 LEFT JOIN contained p USING (divisions)
