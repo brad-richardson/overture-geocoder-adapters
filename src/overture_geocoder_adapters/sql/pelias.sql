@@ -85,6 +85,10 @@ FROM (SELECT DISTINCT divisions, town_id FROM record_key) k
 LEFT JOIN contained c ON c.divisions = k.divisions
 LEFT JOIN division_parent t ON t.parent.id = k.town_id;
 
+-- The town a street counts as part of: one record per street name in each.
+CREATE OR REPLACE MACRO street_town(parents) AS
+    coalesce(parents['locality'], parents['localadmin'], parents['county'])[1].id;
+
 CREATE OR REPLACE MACRO aliases(names) AS list_distinct(list_concat(
     [names['name']], string_split(names['alt_name'], ';'), string_split(names['short_name'], ';'),
     string_split(names['official_name'], ';')));
@@ -93,6 +97,18 @@ CREATE OR REPLACE MACRO aliases(names) AS list_distinct(list_concat(
 -- placeholders for no category ("yes" is a building without a class).
 CREATE OR REPLACE MACRO categories(l) AS
     list_filter(l, lambda c, i: list_position(l, c) = i AND c NOT IN ('unknown', 'yes'));
+
+-- A street's postcode: the one its addresses in that town use, if they all use the same.
+CREATE OR REPLACE TABLE street_postcode AS
+WITH used AS (
+    SELECT k.divisions, a.street, upper(trim(a.postcode)) AS postcode
+    FROM geo_address a JOIN record_key k ON k.feature_type = 'address' AND k.id = a.id
+    WHERE a.street IS NOT NULL AND trim(a.postcode) <> ''
+    GROUP BY ALL
+)
+SELECT street_town(c.parents) AS town, street_key(street) AS key, min(postcode) AS postcode
+FROM used JOIN contained c USING (divisions)
+GROUP BY ALL HAVING town IS NOT NULL AND min(postcode) = max(postcode);
 
 CREATE OR REPLACE VIEW pelias_rows AS
 WITH division AS (
@@ -104,13 +120,14 @@ WITH division AS (
 street AS (
     -- Pelias wants one record per street, not one per segment.
     SELECT s.source, 'street' AS layer, s.id, 'segment' AS feature_type, names,
-           NULL, names['name'], NULL, NULL, NULL::BIGINT, ST_LineInterpolatePoint(geometry, 0.5), NULL
+           NULL, names['name'], sp.postcode, NULL, NULL::BIGINT, ST_LineInterpolatePoint(geometry, 0.5), NULL
     FROM geo_street s
     LEFT JOIN record_key k ON k.feature_type = 'segment' AND k.id = s.id
     LEFT JOIN contained c USING (divisions)
+    LEFT JOIN street_postcode sp ON sp.town = street_town(c.parents) AND sp.key = street_key(names['name'])
     WHERE is_named
     QUALIFY row_number() OVER (
-        PARTITION BY names['name'], coalesce(c.parents['locality'], c.parents['localadmin'], c.parents['county'])
+        PARTITION BY names['name'], street_town(c.parents)
         ORDER BY ST_Length(geometry) DESC, s.id) = 1
 ),
 road AS (
@@ -122,7 +139,7 @@ road AS (
     LEFT JOIN record_key k ON k.feature_type = 'segment' AND k.id = s.id
     LEFT JOIN contained c USING (divisions)
     QUALIFY row_number() OVER (
-        PARTITION BY replace(ref, ' ', ''), coalesce(c.parents['locality'], c.parents['localadmin'], c.parents['county'])
+        PARTITION BY replace(ref, ' ', ''), street_town(c.parents)
         ORDER BY ref LIKE '% %' DESC, ST_Length(geometry) DESC, s.id) = 1
 ),
 feature AS (

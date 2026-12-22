@@ -755,3 +755,22 @@ def test_pelias_never_makes_a_district_the_parent_of_its_city(tmp_path, con):
     found = built(tmp_path, path)
     assert found["mm"]["layer"] == "borough" and found["m"]["layer"] == "locality"
     assert set(json.loads(found["m"]["parent_json"])) == {"county"}
+
+
+def test_pelias_gives_a_street_the_one_postcode_its_addresses_share(tmp_path, con):
+    path = pelias_rows(tmp_path, con, [
+        ("a", "locality", "Adorf", "DE", None, None, 8, 50, 0.1),
+        ("b", "locality", "Bedorf", "DE", None, None, 9, 50, 0.1),
+    ], segment="""SELECT id, {'primary': name} AS names, 'road' AS subtype, 'residential' AS class,
+        ST_MakeLine(ST_Point(x, 50.05), ST_Point(x + 0.001, 50.05)) AS geometry
+        FROM (VALUES ('one', 'Haupt-Straße', 8.05), ('two', 'Ringweg', 8.05), ('other', 'Ringweg', 9.05),
+                     ('none', 'Feldweg', 8.05)) t(id, name, x)""",
+        address="""SELECT row_number() OVER ()::VARCHAR AS id, '1' AS number, street, postcode, 'DE' AS country,
+        ST_Point(x, 50.05) AS geometry
+        FROM (VALUES ('Hauptstraße', '11111', 8.05), ('Haupt-Straße', '11111', 8.05), ('Haupt-Straße', NULL, 8.05),
+                     ('Ringweg', '11111', 8.05), ('Ringweg', '11112', 8.05), ('Ringweg', '22222', 9.05),
+                     ('Feldweg', NULL, 8.05)) t(street, postcode, x)""")  # fmt: skip
+    found = built(tmp_path, path)
+    assert {k: found[k]["postcode"] for k in ("one", "two", "other", "none")} == {
+        "one": "11111", "two": "", "other": "22222", "none": "",
+    }  # fmt: skip
