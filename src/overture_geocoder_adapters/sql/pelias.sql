@@ -110,6 +110,37 @@ SELECT street_town(c.parents) AS town, street_key(street) AS key, min(postcode) 
 FROM used JOIN contained c USING (divisions)
 GROUP BY ALL HAVING town IS NOT NULL AND min(postcode) = max(postcode);
 
+-- German railway stations, as people type them. Overture has "Dortmund Hbf" or just "Bamberg",
+-- people type "Dortmund Hauptbahnhof" and "Bahnhof Bamberg". Pelias's parser takes both for a
+-- street, because of the "-hof", and then prefers whatever has those words as its street: a road
+-- called "Hauptbahnhof" in another town. So a station gets the other forms as names, and the
+-- station word as its street. Its town or its name then decides between stations.
+-- popularity settles the rest: a town's own station before others, and halts last.
+CREATE OR REPLACE TABLE station AS
+WITH named AS (
+    SELECT f.id, f.class, c.parents['locality'][1].name AS town,
+           regexp_replace(regexp_replace(f.names['name'], '\bHbf\b\.?', 'Hauptbahnhof', 'g'),
+                          '\b(Bhf|Bf)\b\.?', 'Bahnhof', 'g') AS name,
+           c.parents['country'][1].abbr IN ('DE', 'AT', 'LI') AS is_german
+    FROM geo_feature f
+    JOIN record_key k ON k.feature_type = f.feature_type AND k.id = f.id
+    JOIN contained c USING (divisions)
+    WHERE f.class IN ('railway_station', 'railway_halt')
+),
+typed AS (
+    SELECT id, class, town, CASE
+               WHEN regexp_full_match(name, '(?i)(haupt)?bahnhof( \(.*\))?') THEN concat_ws(' ', town, name)
+               WHEN regexp_matches(name, '(?i)bahnhof') THEN name
+               ELSE 'Bahnhof ' || name END AS name
+    FROM named WHERE is_german OR regexp_matches(name, '(?i)bahnhof')
+)
+SELECT id, concat_ws(';', name, CASE WHEN name LIKE '%Hauptbahnhof%' THEN replace(name, 'Hauptbahnhof', 'Hbf') END) AS alt_name,
+       regexp_extract(name, '(?i)\p{L}*bahnhof') AS street,
+       CASE WHEN class = 'railway_halt' THEN 500
+            WHEN trim(regexp_replace(name, '(?i)(haupt)?bahnhof', '')) = town THEN 2000
+            ELSE 1000 END::BIGINT AS popularity
+FROM typed;
+
 CREATE OR REPLACE VIEW pelias_rows AS
 WITH division AS (
     SELECT d.source, l.layer, d.id, 'division' AS feature_type, names,
@@ -144,9 +175,11 @@ road AS (
 ),
 feature AS (
     -- A river is also a waterway, a bell tower a tower.
-    SELECT source, 'venue', id, feature_type, names, NULL, NULL, NULL, categories([kind, class]),
-           1000::BIGINT, label_point, NULL
-    FROM geo_feature
+    SELECT source, 'venue', id, feature_type,
+           CASE WHEN st.id IS NULL THEN names ELSE map_concat(names, MAP {
+               'alt_name': concat_ws(';', names['alt_name'], st.alt_name)}) END,
+           NULL, st.street, NULL, categories([kind, class]), coalesce(st.popularity, 1000), label_point, NULL
+    FROM geo_feature LEFT JOIN station st USING (id)
 ),
 address AS (
     -- Pelias needs a street. Where there is none, the town or village takes its place.

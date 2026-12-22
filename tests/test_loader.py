@@ -774,3 +774,34 @@ def test_pelias_gives_a_street_the_one_postcode_its_addresses_share(tmp_path, co
     assert {k: found[k]["postcode"] for k in ("one", "two", "other", "none")} == {
         "one": "11111", "two": "", "other": "22222", "none": "",
     }  # fmt: skip
+
+
+def test_pelias_finds_german_stations_as_people_type_them(tmp_path, con):
+    path = pelias_rows(tmp_path, con, [
+        ("de", "country", "Deutschland", "DE", None, None, 5, 47, 5.0),
+        ("b", "locality", "Bamberg", "DE", None, None, 7, 50, 0.5),
+        ("fr", "country", "France", "FR", None, None, 0, 47, 3.0),
+    ], infrastructure="""SELECT id, {'primary': name} AS names, 'transit' AS subtype, class,
+        ST_Point(x, 50.0 + x / 1000) AS geometry FROM (VALUES
+        ('hbf', 'Dortmund Hbf', 'railway_station', 7.1), ('town', 'Bamberg', 'railway_station', 7.2),
+        ('bare', 'Hauptbahnhof', 'railway_station', 7.3), ('halt', 'Bamberg Süd', 'railway_halt', 7.4),
+        ('bf', 'Bf. Deutz', 'railway_station', 7.45), ('ost', 'Berlin Ostbahnhof', 'railway_station', 7.47), ('bus', 'Bahnhof', 'bus_stop', 7.46),
+        ('lyon', 'Gare de Lyon', 'railway_station', 1.0)) t(id, name, class, x)""")  # fmt: skip
+    found = {
+        k: (r["name"], json.loads(r["name_json"] or "[]"), r["street"], r["popularity"])
+        for k, r in built(tmp_path, path).items()
+    }
+    assert found["hbf"] == (
+        "Dortmund Hbf",
+        ["Dortmund Hauptbahnhof"],
+        "Hauptbahnhof",
+        "1000",
+    )
+    assert found["town"] == ("Bamberg", ["Bahnhof Bamberg"], "Bahnhof", "2000")
+    name, others, street, _ = found["bare"]
+    assert name == "Hauptbahnhof" and street == "Hauptbahnhof"
+    assert sorted(others) == ["Bamberg Hauptbahnhof", "Bamberg Hbf"]
+    assert found["halt"] == ("Bamberg Süd", ["Bahnhof Bamberg Süd"], "Bahnhof", "500")
+    assert found["bf"] == ("Bf. Deutz", ["Bahnhof Deutz"], "Bahnhof", "1000")
+    assert found["ost"] == ("Berlin Ostbahnhof", [], "Ostbahnhof", "1000")
+    assert found["bus"] == ("Bahnhof", [], "", "1000") and found["lyon"][1:3] == ([], "")
