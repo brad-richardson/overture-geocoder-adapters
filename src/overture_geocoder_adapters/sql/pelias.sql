@@ -1,11 +1,28 @@
 -- Pelias mapping: profile records -> rows for the stock pelias/csv-importer.
 -- Input: geo_* tables (profile.sql, hierarchy.sql), pelias_layer(country, subtype, layer).
 -- Overture division subtypes and Pelias admin layers share most of their names.
+-- Pelias puts any borough before every town under 500,000 people, whatever their populations, so
+-- "Münster" would give Stuttgart's district Münster. A district that shares its name with a
+-- larger town becomes a neighbourhood, which Pelias puts after towns. Most districts have no
+-- population in Overture. Then only a place classed as a town, or with 5,000 people (where Pelias
+-- starts to rank towns higher), counts as larger: Wuppertal's Barmen stays before a village.
 CREATE OR REPLACE TABLE division_layer AS
-SELECT d.id, coalesce(own.layer, dflt.layer) AS layer
-FROM geo_division g JOIN division_shape d USING (id)
-LEFT JOIN pelias_layer own ON own.country = g.country AND own.subtype = d.subtype
-LEFT JOIN pelias_layer dflt ON dflt.country = '*' AND dflt.subtype = d.subtype;
+WITH layered AS (
+    SELECT d.id, coalesce(own.layer, dflt.layer) AS layer, g.country, g.class, g.population,
+           lower(g.names['name']) AS name
+    FROM geo_division g JOIN division_shape d USING (id)
+    LEFT JOIN pelias_layer own ON own.country = g.country AND own.subtype = d.subtype
+    LEFT JOIN pelias_layer dflt ON dflt.country = '*' AND dflt.subtype = d.subtype
+),
+town AS (
+    SELECT country, name, max(coalesce(population, 0)) AS population,
+           bool_or(coalesce(class IN ('city', 'town'), false)) AS is_town
+    FROM layered WHERE layer = 'locality' GROUP BY ALL
+)
+SELECT l.id, CASE WHEN l.layer = 'borough' AND (t.population > l.population
+                       OR (l.population IS NULL AND (t.is_town OR t.population >= 5000))) THEN 'neighbourhood'
+                  ELSE l.layer END AS layer
+FROM layered l LEFT JOIN town t ON t.name = l.name AND t.country IS NOT DISTINCT FROM l.country;
 
 -- Placeholder, the Pelias service that resolves town names, only takes integer
 -- ids, and they must match the parent ids. So divisions use a hashed id here and

@@ -720,3 +720,38 @@ def test_pelias_takes_the_smaller_town_only_where_towns_form_associations(tmp_pa
     assert (town("a", "de"), town("a", "fr")) == ("Dorf", "Le Malesherbois")
     path.write_text(path.read_text() + '[pelias]\nsmallest_town = ["FR"]\n')
     assert (town("b", "de"), town("b", "fr")) == ("Land", "Malesherbes")
+
+
+def test_pelias_puts_a_town_before_a_district_of_the_same_name(tmp_path, con):
+    # Pelias ranks every borough above towns of under 500,000 people.
+    path = pelias_rows(tmp_path, con, [
+        ("s", "locality", "Stuttgart", "DE", "city", 613392, 9, 48, 0.4),
+        ("s-m", "locality", "Münster", "DE", None, None, 9.0, 48, 0.1),
+        ("s-w", "locality", "Wangen", "DE", None, None, 9.1, 48, 0.1),
+        ("s-o", "locality", "Stuttgart-Ost", "DE", None, None, 9.2, 48, 0.1),
+        ("s-b", "locality", "Botnang", "DE", None, 12000, 9.3, 48, 0.1),
+        ("m", "locality", "Münster", "DE", "city", 314332, 7, 51, 0.3),
+        ("w", "locality", "Wangen", "DE", "town", None, 10, 47, 0.1),
+        ("b", "locality", "Botnang", "DE", "village", 300, 11, 47, 0.1),
+        ("o2", "locality", "Stuttgart-Ost", "DE", "village", 4999, 12, 47, 0.1),
+        ("o", "locality", "Stuttgart-Ost", "FR", "town", 9000, 3, 47, 0.1),
+    ])  # fmt: skip
+    layers = {k: r["layer"] for k, r in built(tmp_path, path).items()}
+    # A larger town, a town without a population; a town in another country, a smaller village.
+    assert layers["s-m"] == layers["s-w"] == "neighbourhood"
+    assert layers["s-o"] == layers["s-b"] == "borough"
+    assert all(layers[k] == "locality" for k in ("s", "m", "w", "b", "o", "o2"))
+
+
+def test_pelias_never_makes_a_district_the_parent_of_its_city(tmp_path, con):
+    # Overture lists the district a city's point lies in among the city's own ancestors.
+    path = pelias_rows(tmp_path, con, [
+        ("mc", "county", "Münster", "DE", None, None, 7, 51, 0.4),
+        ("mm", "locality", "Münster-Mitte", "DE", None, None, 7.1, 51.1, 0.1),
+        ("m", "locality", "Münster", "DE", "city", 314332, 7.15, 51.15, None),
+    ], extra=""", CASE WHEN id <> 'mm' THEN 'Q2742' END AS wikidata, CASE id
+        WHEN 'm' THEN [[{'division_id': 'mc'}, {'division_id': 'mm'}, {'division_id': 'm'}]]
+        WHEN 'mm' THEN [[{'division_id': 'mc'}, {'division_id': 'mm'}]] END AS hierarchies""")  # fmt: skip
+    found = built(tmp_path, path)
+    assert found["mm"]["layer"] == "borough" and found["m"]["layer"] == "locality"
+    assert set(json.loads(found["m"]["parent_json"])) == {"county"}

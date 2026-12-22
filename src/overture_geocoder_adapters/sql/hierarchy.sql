@@ -64,10 +64,15 @@ LEFT JOIN division_shape parent ON parent.id = n.id
 WHERE self.id IS NULL OR subtype_rank(parent.subtype) < subtype_rank(self.subtype)
 GROUP BY ALL
 UNION ALL
--- Most divisions name their own ancestors, so nothing needs to be worked out.
+-- Most divisions name their own ancestors, so nothing needs to be worked out. Except that a
+-- German city, being a point, names the district it lies in ("Münster-Mitte" for Münster): a
+-- smaller kind is never a parent.
 SELECT 'division', d.id, list(n.num ORDER BY n.num)
 FROM (SELECT id, unnest(ancestors) AS parent_id FROM geo_division) d
 JOIN division_num n ON n.id = d.parent_id
+JOIN division_shape self ON self.id = d.id
+JOIN division_shape parent ON parent.id = d.parent_id
+WHERE subtype_rank(parent.subtype) <= subtype_rank(self.subtype)
 GROUP BY ALL;
 
 CREATE OR REPLACE TABLE geo_division_set AS
