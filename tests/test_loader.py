@@ -702,3 +702,21 @@ def built(tmp_path, path, out="out"):
     build(path, tmp_path / out, "pelias")
     with open(tmp_path / out / "pelias.csv", newline="") as f:
         return {json.loads(r["addendum_json_overture"])["id"]: r for r in csv.DictReader(f)}
+
+
+def test_pelias_takes_the_smaller_town_only_where_towns_form_associations(tmp_path, con):
+    # A German village in its Verbandsgemeinde, and a former French commune in the merged one.
+    path = pelias_rows(tmp_path, con, [
+        ("vg", "locality", "Land", "DE", None, None, 8, 50, 0.4),
+        ("dorf", "locality", "Dorf", "DE", None, None, 8, 50, 0.1),
+        ("merged", "locality", "Le Malesherbois", "FR", None, None, 2, 48, 0.4),
+        ("former", "locality", "Malesherbes", "FR", None, None, 2, 48, 0.1),
+    ], address="""SELECT * FROM (VALUES ('de', 'DE', ST_Point(8.05, 50.05)), ('fr', 'FR', ST_Point(2.05, 48.05)))
+        t(id, country, geometry), (SELECT '1' AS number, 'Weg' AS street)""")  # fmt: skip
+
+    def town(out, key):
+        return json.loads(built(tmp_path, path, out)[key]["parent_json"])["locality"][0]["name"]
+
+    assert (town("a", "de"), town("a", "fr")) == ("Dorf", "Le Malesherbois")
+    path.write_text(path.read_text() + '[pelias]\nsmallest_town = ["FR"]\n')
+    assert (town("b", "de"), town("b", "fr")) == ("Land", "Malesherbes")

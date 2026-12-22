@@ -43,6 +43,11 @@ DEFAULT_LAYERS = {
 #   against its county only when no town matched. As county they stay searchable on their
 #   own, and records keep the département as their county.
 COUNTRY_LAYERS = {"FR": {"localadmin": "county"}}
+# Countries where a record inside two towns belongs to the smaller. German municipalities can
+# belong to an association (Verbandsgemeinde, VGem) that Overture types as a town as well, but
+# the municipality is the town. Elsewhere the larger is: in France the smaller one is a former
+# commune, merged into the one around it.
+SMALLEST_TOWN = ["DE"]
 
 
 class SchemaError(ValueError):
@@ -415,6 +420,9 @@ def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
     for country, mapping in options.get("layers", {}).items():
         layers.setdefault(country.upper(), {}).update(mapping)
     _per_country(con, "pelias_layer", "layer", DEFAULT_LAYERS, layers)
+    con.execute("CREATE TABLE smallest_town (country VARCHAR)")
+    for country in options.get("smallest_town", SMALLEST_TOWN):
+        con.execute("INSERT INTO smallest_town VALUES (lower(?))", [country])
     con.execute(f"CREATE MACRO int_id(key) AS {_hash_sql('key')}")
     languages = [x.lower() for x in options.get("languages", ["en", "de", "fr", "it"])]
     if bad := [x for x in languages if not re.fullmatch("[a-z]{2}", x)]:

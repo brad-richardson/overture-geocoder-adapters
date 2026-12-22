@@ -8,11 +8,16 @@
 
 -- subtype_rank and division_shape come from division_shape.sql.
 
--- Numbered largest kind first, and within a kind smallest area first: where two towns contain
--- a record, the village is its town, not the Verbandsgemeinde around it.
+-- Numbered largest kind first, and within a kind smallest area first. Where two towns contain a
+-- record, the first is its town. That is the larger one, as when French communes merge and the
+-- former ones stay in the data, except in the countries of smallest_town (see loader.py), where
+-- towns belong to associations that are typed as towns too.
 CREATE OR REPLACE TABLE division_num AS
-SELECT row_number() OVER (ORDER BY subtype_rank(subtype), ST_Area(geometry), id)::INT AS num, id, is_area
-FROM division_shape;
+SELECT row_number() OVER (
+           ORDER BY subtype_rank(s.subtype),
+                    CASE WHEN s.subtype = 'locality' AND t.country IS NULL THEN -ST_Area(s.geometry)
+                         ELSE ST_Area(s.geometry) END, s.id)::INT AS num, s.id, s.is_area
+FROM division_shape s JOIN geo_division d USING (id) LEFT JOIN smallest_town t ON t.country = d.country;
 
 -- Cut areas into 0.05 degree tiles so each point is only tested against the
 -- small pieces in its own tile, and not at all where a piece fills the tile.
