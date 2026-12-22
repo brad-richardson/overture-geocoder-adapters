@@ -130,17 +130,31 @@ France was built and imported once more with the later changes, which are listed
 | Build, then import | 21 min, then 47 min | 22 min, then 39 min | |
 | Peak memory | 10.1 GiB (Elasticsearch) | 11.2 GiB (Elasticsearch) | |
 
-The score went down by 53: 86 checks got worse and 33 better. The 86:
+The score went down by 53: 86 checks got worse and 33 better. Of the 86, 53 are the check's fault and
+33 are not:
 
-- **28 expect a former commune.** The address found is right, and is now in the merged commune
-  (Le Malesherbois, not Malesherbes; Sèvremoine, not Torfou). This is the intended effect of taking the smaller
-  town only in Germany. The former commune is still in the record, as the neighbourhood.
-- **25 are in Dunkerque,** whose English name in Overture is "Dunkirk". The checks name no language, so
-  Pelias answers in English. Asked in French, all 25 pass and no other check changes.
-- **24 are ties.** Several towns have the same number and street, and the search has only a
-  postcode they share, or one that Overture gives to none of them. The expected address is among the results,
-  not first.
-- **9 others:** 5 misspelled towns or cut-off postcodes, 3 public buildings and one street.
+| Checks | Fault | Cause |
+|---|---|---|
+| 28 | the check | **It expects a former commune.** The address found is right, and is now in the merged commune (Le Malesherbois, not Malesherbes; Sèvremoine, not Torfou). This is the intended effect of taking the smaller town only in Germany. The former commune is still in the record, as the neighbourhood. |
+| 25 | the check | **It names no language and expects a French name.** All are in Dunkerque, whose English name in Overture is "Dunkirk", and Pelias answers in English unless asked otherwise. Asked in French, all 25 pass and no other check changes. |
+| 24 | neither | **Ties.** Several towns have the same number and street, and the search has only a postcode they share, or one that Overture gives to none of them. The expected address is among the results, not first. |
+| 9 | not sorted | 5 misspelled towns or cut-off postcodes, 3 public buildings and one street. |
+
+**Without the checks at fault, for all three.** Leaving out only checks that Pelias fails would favour
+Pelias. So the last row leaves out every check of these two kinds, whoever passes it: 105 that expect
+a town that is no commune of that name today, and all 30 that expect Dunkerque.
+
+| Checks passed | Overture → Nominatim | OSM → Nominatim | Overture → Pelias, now |
+|---|---|---|---|
+| All 8,994 | 5,619 (62.5%) | 4,113 (45.7%) | 6,107 (67.9%) |
+| Without the 53 above: 8,941 | 5,602 (62.7%) | 4,096 (45.8%) | 6,107 (68.3%) |
+| Without all 135 of both kinds: 8,859 | 5,599 (63.2%) | 4,094 (46.2%) | 6,105 (68.9%) |
+
+Each gains between half a point and one point, and the order stays the same. The former communes cost all
+three alike: of those 105 checks, OpenStreetMap passes 1, and Overture 2 in either engine. The
+language costs only Pelias, as Nominatim answers with local names when no language is given. Other
+faults, such as wrong postcodes, are still in these counts (see
+[above](#some-checks-cannot-be-passed)).
 
 Of the 33 better, many are ties too, so those that moved either way say little. The others include
 streets found by their new postcode ("Rue du Sénéchal 59163 Condé-sur-l'Escaut") and "Parigi",
