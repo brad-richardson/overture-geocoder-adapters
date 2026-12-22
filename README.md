@@ -11,31 +11,70 @@ The project maintains an open adapter. It does not run a geocoder or serve anyon
 
 ## Try it
 
-Needs Docker and [uv](https://docs.astral.sh/uv/).
+Luxembourg, from nothing to a first answer. You need git, Docker with Compose, and
+[uv](https://docs.astral.sh/uv/) (it brings its own Python). For Nominatim allow 4 GB of memory and
+4 GB of disk; for Pelias 8 GB of memory and 10 GB of disk. The first `up` downloads 0.4 GB for Nominatim and
+2.6 GB for Pelias. All images also come for ARM.
 
 ```bash
-uv run python examples/fetch.py LI                       # public Overture data, a few MB
-uv run python examples/make_acme.py                      # made-up customer data
-uv run overture-geocoder-adapters build examples/liechtenstein.toml
-docker compose up -d                                     # stock mediagis/nominatim:5.3.3
-curl 'http://127.0.0.1:8180/search?q=Acme+Testladen&format=jsonv2&extratags=1'
+git clone https://github.com/brad-richardson/overture-geocoder-adapters.git
+cd overture-geocoder-adapters
+uv run python examples/fetch.py LU                       # Overture's data and a config, 46 MB, 1 minute
 ```
 
-The result's `extratags` hold the original record: `overture:id = acme-store-0001`,
-`overture:source = acme`.
+For another country, use its two-letter code (GB for the UK) in place of LU and lu.
+[What you get and what you don't](docs/what-you-get.md) says what to expect.
 
-After changing inputs, run `docker compose down -v` before `up` to import again.
+### Nominatim
+
+```bash
+uv run overture-geocoder-adapters build data/lu.toml
+docker compose up -d                                     # stock mediagis/nominatim:5.3.3
+until curl -sf http://127.0.0.1:8180/status; do sleep 5; done       # the import: 2 to 3 minutes
+curl "http://127.0.0.1:8180/search?q=1+Place+d'Armes,+Luxembourg&format=jsonv2"
+```
+
+The answer is "1, Place d'Armes, Ville-Haute, Luxembourg, …". `docker compose logs -f` shows how far the
+import is, and why if it never ends.
 
 ### Pelias
 
 ```bash
-uv run overture-geocoder-adapters build examples/liechtenstein.toml --target pelias
-docker compose -f compose.pelias.yml up -d               # stock Pelias images
-curl 'http://127.0.0.1:4180/v1/search?text=Acme+Testladen+Schaan'
+uv run overture-geocoder-adapters build data/lu.toml --target pelias
+docker compose -f compose.pelias.yml up -d               # stock Pelias images; returns after the import
+until curl -sf "http://127.0.0.1:4180/v1/search?text=Luxembourg" -o /dev/null; do sleep 2; done
+curl "http://127.0.0.1:4180/v1/search?text=1+Place+d'Armes,+Luxembourg"
 ```
 
-`up` repeats the import every time. To restart a loaded stack, `docker start` its elasticsearch,
+### Start again, or remove it
+
+**Before loading other data, delete the old database.** Nominatim keeps the first import without a word,
+and Pelias adds the new records to the old ones.
+
+```bash
+docker compose down -v
+docker compose -f compose.pelias.yml down -v
+```
+
+`up` repeats the Pelias import every time. To restart a loaded stack, `docker start` its elasticsearch,
 libpostal, placeholder, pip and api containers instead.
+
+### With your own data
+
+The Liechtenstein example adds a made-up customer's shops, addresses and a street to Overture's:
+
+```bash
+uv run python examples/fetch.py LI
+uv run python examples/make_acme.py                      # made-up customer data
+uv run overture-geocoder-adapters build examples/liechtenstein.toml
+docker compose down -v && docker compose up -d
+until curl -sf http://127.0.0.1:8180/status; do sleep 5; done       # about 1 minute
+curl 'http://127.0.0.1:8180/search?q=Acme+Testladen&format=jsonv2&extratags=1'
+```
+
+The result's `extratags` hold the original record: `overture:id = acme-store-0001`,
+`overture:source = acme`. To add your own, write a `[[source]]` like those in
+[examples/liechtenstein.toml](examples/liechtenstein.toml).
 
 ### Photon, for search-as-you-type
 
@@ -56,9 +95,10 @@ If your data is already in Postgres with PostGIS, sources can read the tables di
 without a database of your own:
 
 ```bash
+uv run python examples/fetch.py LI
 docker run -d --name overture-pg -e POSTGRES_PASSWORD=demo -p 127.0.0.1:55440:5432 postgis/postgis:17-3.5
 export PGHOST=127.0.0.1 PGPORT=55440 PGUSER=postgres PGPASSWORD=demo
-uv run python examples/load_postgres.py LI               # copies the files fetched above
+uv run python examples/load_postgres.py LI               # copies those files
 uv run overture-geocoder-adapters build examples/postgres.toml
 ```
 
@@ -119,30 +159,59 @@ addresses first ("33 Laxton Way, CB4 1FL Cambridge"). Looking up places by numbe
 from 45% to 62% (table below): OSM has the same number and street within 200 m for only about a
 quarter of those places.
 
-### A whole country
+### A large country
 
 ```bash
-uv run python examples/fetch.py NL                       # about 1 GB
-uv run overture-geocoder-adapters build examples/netherlands.toml --out build-nl
-LOAD=./build-nl THREADS=10 PG_SHARED=4GB PG_MAINTENANCE=4GB PG_CACHE=16GB docker compose -p nominatim-nl up -d
+uv run python examples/fetch.py DE                       # 5 GB
+uv run overture-geocoder-adapters build data/de.toml --out build-de
+LOAD=./build-de PORT=8181 THREADS=8 PG_SHARED=4GB PG_MAINTENANCE=8GB PG_CACHE=24GB \
+  docker compose -p nominatim-de up -d
+
+uv run overture-geocoder-adapters build data/de.toml --target pelias --out build-de-pelias
+PROJECT=pelias-de LOAD=./build-de-pelias PORT=4181 ES_HEAP=8g docker compose -f compose.pelias.yml up -d
 ```
 
-For Pelias, set `PROJECT`, `PORT`, `LOAD` and `ES_HEAP=4g` in the same way.
+Give the same variables, or `-p`, to every later `docker compose` command for that country.
 
-Nominatim writes about 200 GB while importing the Netherlands, so disk speed matters: on a drive that
-slowed down under sustained writes, the same import took twice as long. To use another disk, create an
-empty folder there for each database and set `DATA` to its absolute path, and point `--out` there too
-(the build keeps its temporary files next to the output). `down -v` does not delete a `DATA` folder, and
-Nominatim will not import again until you empty it. If an import stops after indexing, starting it again
-keeps the index and carries on from the category phrases.
+What it took, with 8 threads on a 20-core, 62 GB machine shared with other work:
+
+| | Luxembourg | France | Germany |
+|---|---|---|---|
+| Overture data | 46 MB, 1 min | 5.1 GB, 11 min | 4.9 GB, 6 to 9 min |
+| **Nominatim:** build | 6 s, 0.8 GB of memory | 7 to 9 min, 12 to 17 GB | 10 to 25 min, 13 to 25 GB |
+| Build folder | 0.1 GB | 17 GB | 15 GB |
+| Import | LU_IMPORT | 2 h 31 min | 2 h 40 min to 4 h 25 min |
+| Peak memory of the import | LU_MEM | 26.8 GiB | 26 to 45 GiB |
+| Database | 1.5 GB | 76 GB | 75 GB, 78 GB at its peak |
+| **Pelias:** build | 8 s, 1.1 GB | 11 to 22 min, 13 GB | 16 to 40 min, 12 to 14 GB |
+| Build folder | 0.3 GB | 22 GB | 21 GB |
+| Import | 1 min | 35 to 47 min | 29 to 49 min |
+| Peak memory of Elasticsearch | 2.8 GiB | 10 to 12 GiB | 9 to 10 GiB |
+| Index | 0.3 GB | 10 to 18 GB | 15 to 17 GB |
+
+- **Ranges** are from several runs; how busy the machine was explains most of the difference. Luxembourg used
+  the default 4 threads. Germany's data here includes OpenStreetMap addresses for Bavaria.
+- **Import memory** includes file cache, which Nominatim uses if it is there. Pelias needs about 4 GB more for its
+  other services.
+- **Build memory:** `--memory 12GB` is the default limit for DuckDB, and the whole build uses somewhat more.
+  With a lower limit it writes more to disk.
+- **Disk speed matters.** Germany's import wrote over 1 TB, though the database is 75 GB. On a drive that
+  slowed down under sustained writes, the Netherlands took twice as long.
+
+To use another disk, create an empty folder there for each database and set `DATA` to its absolute path,
+and point `--out` there too (the build keeps its temporary files next to the output). `down -v` does not
+delete a `DATA` folder, and Nominatim will not import again until you empty it. If an import stops after
+indexing, starting it again keeps the index and carries on from the category phrases.
 
 ### Updating to a new release
 
-Build the new release as usual, then keep only what changed since the build the geocoder was
-loaded from. Keep each build folder until the next update.
+Delete `data/nl`, fetch the new release and build it into a second folder. Then keep only what changed since
+the build the geocoder was loaded from (here `build-nl`, loaded with `-p nominatim-nl` as above). Keep each
+build folder until the next update.
 
 ```bash
-uv run overture-geocoder-adapters build examples/netherlands.toml --out build-nl-2
+uv run python examples/fetch.py NL 2026-11-18.0
+uv run overture-geocoder-adapters build data/nl.toml --out build-nl-2
 uv run overture-geocoder-adapters diff build-nl build-nl-2 --out changes-nl
 ```
 

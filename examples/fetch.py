@@ -1,4 +1,4 @@
-"""Download one country of public Overture data into data/<cc>/.
+"""Download one country of public Overture data into data/<cc>/, and write data/<cc>.toml to build it.
 
 Usage: uv run python examples/fetch.py NL [RELEASE]
 
@@ -6,7 +6,8 @@ Several codes, comma-separated, are fetched together into the first one's folder
 overseas départements need this: their addresses say FR, but their divisions are dependencies
 with their own codes, outside France's country area (FR,RE,GP,MQ,GF,YT).
 
-Files that are already there are kept. Delete them to fetch another release.
+Files that are already there are kept. Delete them to fetch another release. A config that is
+already there is kept too, so you can edit it.
 """
 
 import sys
@@ -15,6 +16,8 @@ from pathlib import Path
 
 import duckdb
 
+if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+    sys.exit(__doc__)
 codes = sys.argv[1].upper().split(",")
 cc = codes[0]
 countries = ", ".join(f"'{c}'" for c in codes)
@@ -47,6 +50,10 @@ def fetch(ftype: str, theme: str, where: str) -> None:
 
 
 fetch("division", "divisions", f"country IN ({countries})")
+if not (out / "division.parquet").exists():
+    sys.exit(
+        f"Overture has no country {','.join(codes)}. Use the two-letter ISO code: GB for the UK."
+    )
 fetch("division_area", "divisions", f"country IN ({countries})")
 con.execute(
     f"""CREATE TABLE area AS SELECT ST_Simplify(geometry, 0.0005) AS g
@@ -66,3 +73,20 @@ fetch("segment", "transportation", f"subtype = 'road' AND {inside}")
 for ftype in ("water", "land", "land_use", "infrastructure"):
     fetch(ftype, "base", f'names."primary" IS NOT NULL AND {inside}')  # most have no name
 fetch("building", "buildings", f'names."primary" IS NOT NULL AND {inside}')
+
+types = ("division", "division_area", "segment", "address", "place", "water", "land", "land_use",
+         "infrastructure", "building")  # fmt: skip
+found = [x for x in types if (out / f"{x}.parquet").exists()]
+if "address" not in found:
+    print("Overture has no addresses here. OpenStreetMap can fill in: see the README.")
+config = out.with_suffix(".toml")
+if not config.exists():
+    sources = [
+        f'[[source]]\nname = "overture"\ntype = "{x}"\npath = "{out.name}/{x}.parquet"\n'
+        for x in found
+    ]
+    config.write_text(
+        "# Leaves out places Overture is not sure exist.\n[places]\nmin_confidence = 0.3\n\n"
+        + "\n".join(sources)
+    )
+print(f"Next: uv run overture-geocoder-adapters build {config}")
