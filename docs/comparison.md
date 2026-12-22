@@ -382,26 +382,33 @@ build now also enters a station's own name as a second area, which Pelias search
 | Bahnhof Düsseldorf Flughafen | a street in Düsseldorf | 8 km | the parser drops "Bahnhof", looks for "Düsseldorf" | no change |
 | Bahnhof Berlin Friedrichstraße | Bahnhof Berlin-Hohenschönhausen | 10 km | read as "Bahnhof Berlin" on the street Friedrichstraße | no change |
 
-This was tried on a copy of the full index, not yet in a full build:
+This was tried on a copy of the full index, and then built and imported in full:
 
-| | Without the rule | With it |
-|---|---|---|
-| Checks passed, the same 408 | 271 | 271 |
-| Right station first, the 95 station checks | 65 | 73 |
-| Right station first, 400 random German stations | 229 (57%) | 352 to 358 (88 to 90%) |
+| | Without the rule | Trial on a copy | Full build |
+|---|---|---|---|
+| Checks passed, the same 408 | 271 (66%) | 271 | 273 (67%) |
+| With the 11 extra checks | 274 of 419 | | 276 of 419 (66%) |
+| Right station first, the 95 station checks | 65 | 73 | 73 |
+| Right station first, 400 random German stations | 229 (57%) | 352 to 358 (88 to 90%) | 353 (88%) |
+| Build, then import | 29 min, then 49 min | | 17 min, then 29 min |
+| Peak memory | 9.2 GiB (Elasticsearch) | | 9.3 GiB (Elasticsearch) |
+
+The 2 checks more are "Fürth (Bayern) Hauptbahnhof" and an address in Aschaffenburg. Both cities have
+another Wikidata id than their area, and the full build matches those by name (see
+[Nominatim after both fixes](#nominatim-after-both-fixes)). No check got worse.
 
 - **The checks also compare names,** so they do not show the gain: "Berlin Südkreuz" is the right
   station, but not the expected "Bahnhof Berlin Südkreuz". The checks are used as they are.
 - **The 400** have a Deutsche Bahn station category in Overture and were searched as "Bahnhof" and
   their name. An answer is right if it is a venue within 800 m. The range is from five runs: Pelias
   orders equal results differently each time the records are written. No station that was right
-  without the rule was wrong with it, in any run.
+  without the rule was wrong with it, in any run or in the full build.
 - **Two of the 95 were wrong before and are now farther off:** "Bahnhof Frankfurt (Main) Süd"
   (Aschaffenburg Süd, 36 km, from 1 km) and "Bahnhof Hamm (Westfalen)" (Westheim (Westfalen), 79 km,
-  from 5 km, in most runs). A few wrong ones among the 400 moved too. The brackets are not the
-  cause; without them the answers are the same. Pelias reads "Süd" as a region, which favours
-  stations without a town, whose name is entered with their county. Hamm's station is "Hamm (Westf)
-  Hbf", so "Westfalen" only matches others.
+  from 5 km, in most runs). In the full build Frankfurt gives Griesheim, 6 km away. A few wrong ones
+  among the 400 moved too. The brackets are not the cause; without them the answers are the same.
+  Pelias reads "Süd" as a region, which favours stations without a town, whose name is entered with
+  their county. Hamm's station is "Hamm (Westf) Hbf", so "Westfalen" only matches others.
 - **Two changes for these were tried and left out.** Not entering a name with the county still gives
   a wrong station for Frankfurt, 6 km away, and gains one of the 400 for one lost. Leaving out the
   brackets loses about 20 of the 400, as "(Pfalz)" or "(Lech)" often tells two towns apart.
