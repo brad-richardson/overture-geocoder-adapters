@@ -6,12 +6,16 @@ Several codes, comma-separated, are fetched together into the first one's folder
 overseas départements need this: their addresses say FR, but their divisions are dependencies
 with their own codes, outside France's country area (FR,RE,GP,MQ,GF,YT).
 
-Files that are already there are kept. Delete them to fetch another release. A config that is
+The newest release is fetched unless you name one. Overture keeps only the last two or so.
+
+Files that are already there are kept. Delete the folder to fetch another release. A config that is
 already there is kept too, so you can edit it.
 """
 
+import re
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 import duckdb
@@ -21,9 +25,24 @@ if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
 codes = sys.argv[1].upper().split(",")
 cc = codes[0]
 countries = ", ".join(f"'{c}'" for c in codes)
-release = sys.argv[2] if len(sys.argv) > 2 else "2026-11-18.0"
 out = Path("data") / cc.lower()
+fetched = out / "RELEASE"  # which release the files are from, so that two are never mixed
+kept = fetched.read_text().strip() if fetched.exists() else None
+listing = "https://overturemaps-us-west-2.s3.amazonaws.com/?list-type=2&prefix=release/&delimiter=/"
+with urllib.request.urlopen(listing, timeout=60) as response:
+    releases = sorted(re.findall(r"<Prefix>release/(\d[^/<]*)/</Prefix>", response.read().decode()))
+release = sys.argv[2] if len(sys.argv) > 2 else kept or releases[-1]
+if not kept and list(out.glob("*.parquet")):
+    sys.exit(
+        f"{out} does not say which release it holds. Delete it, or write the release to {fetched}."
+    )
+if kept and kept != release:
+    sys.exit(f"{out} holds release {kept}. Delete that folder to fetch {release}.")
+if release not in releases:
+    sys.exit(f"Overture no longer has release {release}, only {', '.join(releases)}.")
+print(f"Overture release {release}", flush=True)
 out.mkdir(parents=True, exist_ok=True)
+fetched.write_text(release + "\n")
 con = duckdb.connect()
 con.execute("INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs")
 con.execute("SET s3_region = 'us-west-2'; SET preserve_insertion_order = false")

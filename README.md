@@ -205,39 +205,46 @@ indexing, starting it again keeps the index and carries on from the category phr
 
 ### Updating to a new release
 
-Delete `data/nl`, fetch the new release and build it into a second folder. Then keep only what changed since
-the build the geocoder was loaded from (here `build-nl`, loaded with `-p nominatim-nl` as above). Keep each
-build folder until the next update.
+Overture publishes about once a month. Build the new release into new folders, keep only what changed since
+the builds the geocoders were loaded from, and apply that. Here for Germany, loaded as above:
 
 ```bash
-uv run python examples/fetch.py NL 2026-11-18.0
-uv run overture-geocoder-adapters build data/nl.toml --out build-nl-2
-uv run overture-geocoder-adapters diff build-nl build-nl-2 --out changes-nl
+rm -r data/de                                            # else fetch.py keeps the old release
+uv run python examples/fetch.py DE
+```
+
+The config `data/de.toml` stays. `diff` needs one folder per engine, as above. Keep the newest build folder for
+the next update; the older one can go.
+
+**Nominatim** restarts for a few seconds to mount the diff, then applies it while answering searches, as it
+does with OpenStreetMap changes:
+
+```bash
+uv run overture-geocoder-adapters build data/de.toml --out build-de-2
+uv run overture-geocoder-adapters diff build-de build-de-2 --out changes-de
+LOAD=./build-de-2 CHANGES=./changes-de PORT=8181 THREADS=8 PG_SHARED=4GB PG_MAINTENANCE=8GB PG_CACHE=24GB \
+  docker compose -p nominatim-de up -d                   # mounts the diff
+docker compose -p nominatim-de exec nominatim /opt/loader/update.sh
+```
+
+**Pelias** takes new and changed records through its importer, and deletions as one request:
+
+```bash
+uv run overture-geocoder-adapters build data/de.toml --target pelias --out build-de-pelias-2
+uv run overture-geocoder-adapters diff build-de-pelias build-de-pelias-2 --out changes-de-pelias
+export PROJECT=pelias-de LOAD=./build-de-pelias-2 CHANGES=./changes-de-pelias PORT=4181 ES_HEAP=8g
+docker compose -f compose.pelias.yml run --rm --no-deps import
+docker compose -f compose.pelias.yml exec -T elasticsearch curl -s -XPOST localhost:9200/_bulk \
+    -H 'Content-Type: application/x-ndjson' --data-binary @- < changes-de-pelias/delete.ndjson
+# Only if the diff says wof.extract changed: rebuild the town lookups from the new build.
+docker compose -f compose.pelias.yml run --rm --no-deps placeholder-build
+docker compose -f compose.pelias.yml up -d --no-deps --force-recreate placeholder pip api
+unset PROJECT LOAD CHANGES PORT ES_HEAP                  # or the next command hits this Pelias
 ```
 
 Records are matched by the geocoder's id for them, which comes from each source's own id, so the diff
 works for any source. Overture keeps its ids stable between releases, which keeps it small. It also
 covers records that change because something else did, such as a place whose town was renamed.
-
-Nominatim restarts for a few seconds to mount the diff, then applies it while answering searches, as
-it does with OpenStreetMap changes:
-
-```bash
-LOAD=./build-nl-2 CHANGES=./changes-nl docker compose -p nominatim-nl up -d   # mounts the diff
-docker compose -p nominatim-nl exec nominatim /opt/loader/update.sh
-```
-
-Pelias takes new and changed records through its importer, and deletions as one request:
-
-```bash
-export PROJECT=pelias-nl LOAD=./build-nl-2 CHANGES=./changes-nl
-docker compose -f compose.pelias.yml run --rm --no-deps import
-docker compose -f compose.pelias.yml exec -T elasticsearch curl -s -XPOST localhost:9200/_bulk \
-    -H 'Content-Type: application/x-ndjson' --data-binary @- < changes-nl/delete.ndjson
-# Only if the diff says wof.extract changed: rebuild the town lookups from the new build.
-docker compose -f compose.pelias.yml up -d --no-deps --force-recreate placeholder-build
-docker compose -f compose.pelias.yml up -d --no-deps --force-recreate placeholder pip api
-```
 
 Photon follows Nominatim: `curl 127.0.0.1:2322/nominatim-update` after Nominatim's update.
 **Photon 1.3.0 does not delete places in an update**, because of a bug
