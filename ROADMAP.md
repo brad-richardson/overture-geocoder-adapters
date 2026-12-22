@@ -14,9 +14,12 @@ What we would improve next, in rough order. This is a prototype: nothing here is
    France and Germany are done ([docs/comparison.md](docs/comparison.md)): Overture leads on French
    addresses, OSM on German places. Next: Germany again with the town fix.
 3. **Big cities in Pelias.** In Germany most cities are a town point whose area is a county or
-   region with the same wikidata id, and 675 of their districts are typed as towns. So Pelias gives
-   Köln's addresses the town "Innenstadt" and fails 94 of 95 station tests. Give the town the area
-   and treat a town inside another as a district ([docs/gaps.md](docs/gaps.md#divisions-towns)).
+   region with the same wikidata id, and hundreds of their districts are typed as towns. So Pelias
+   gave Köln's addresses the town "Innenstadt" and failed 94 of 95 station tests. The adapter now
+   gives such a town that area and makes a town inside a city a borough; France's arrondissements,
+   typed as communes, are now a Pelias `county`, and towns get the postcode their addresses
+   use ([docs/gaps.md](docs/gaps.md#divisions-towns)). Next: import both countries again to measure
+   it.
 
 ## Later
 
