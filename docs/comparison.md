@@ -157,7 +157,47 @@ and city districts that Overture types as towns ("Innenstadt West") became the s
 Both are fixed in the build (ff3217f). A full Germany import takes 3 to 4 hours, so the fix was
 checked on a small build of all German divisions and areas, plus places named as stations (a
 5-minute import). There, 14 cities fail rather than 46, and 13 towns, as with town points. That
-build lacks the infrastructure data where most stations come from, so stations wait for a full run.
+build lacks the infrastructure data where most stations come from; the full run is below.
+
+### Nominatim after both fixes
+
+Germany was built and imported once more, with everything, stations included.
+
+| | Overture → Nominatim, first | with town points | with both fixes | OSM → Nominatim |
+|---|---|---|---|---|
+| Checks passed, the same 408 | 238 (58%) | 231 (57%) | **305 (75%)** | 298 (73%) |
+| Import | 2 h 40 min | 4 h 25 min, on a busy server | 3 h 24 min, on a faster disk | 2 h 45 min |
+| Database | 74 GB | 74 GB | 75 GB, 78 GB at its peak | 107 GB |
+| Peak memory | not logged | 26.0 GiB | 44.6 GiB | 12.3 GiB |
+
+Failures by file:
+
+| File | First | With town points | With both fixes | OSM → Nominatim |
+|---|---|---|---|---|
+| towns | 59 | 13 | 13 | 23 |
+| villages | 24 | 9 | 10 | 8 |
+| cities | 18 | 46 | 14 | 13 |
+| regions | 4 | 4 | 4 | 0 |
+| train stations | 19 | 55 | 16 | 37 |
+| from user input | 20 | 24 | 20 | 11 |
+| Hannover house numbers | 13 | 13 | 13 | 6 |
+| autocomplete | 6 | 6 | 6 | 6 |
+| everything else | 7 | 7 | 7 | 6 |
+| **total** | **170** | **177** | **103** | **110** |
+
+- **Against the first run, 70 checks got better and 3 worse:** 46 towns, 15 villages, 5 cities and 4
+  main stations better. Cities and towns fail as often as the small build said they would.
+- **Overture and OpenStreetMap are about level here, not Overture ahead.** Overture passes 38 checks
+  that OpenStreetMap fails, and fails 30 that it passes, a gap that could be chance. Overture does
+  better on stations and towns, OpenStreetMap on house numbers, user input and regions.
+- **The 3 worse:** "Remscheid" now gives the middle of the city's area, 2.4 km off. "Fichtelberg" gives
+  the middle of the village's area, 4 km off. "Berlin Hauptbahnhof" is a tie: Overture has places of
+  that name in Hannover and München too, all with the same importance, and one of them came first.
+- **The 14 cities:** 6 give the district around them (Landkreis Augsburg, Fürth, Göttingen, Hildesheim,
+  Osnabrück; Städteregion Aachen). 7 give the right name at the middle of an area, 1.1 to 2.4 km
+  off, or 11 km for the state of Bremen. "Mülheim" gives Mülheim an der Ruhr, 3 m from the expected
+  point, and fails on the name.
+- **The database was measured once a minute,** so a shorter peak would be missed.
 
 ### Pelias after the fixes
 
