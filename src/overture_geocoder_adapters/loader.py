@@ -353,6 +353,7 @@ def _write_nominatim(con, config: dict, out: Path, base: Path) -> dict:
     _per_country(con, "admin_level", "level", DEFAULT_LEVELS, config.get("admin_levels", {}))
     _load_phrases(con, config, base)
     con.execute("ALTER TABLE admin_level ALTER level TYPE INT")
+    con.execute(_sql("division_shape.sql"))
     con.execute(_sql("nominatim.sql"))
     rehashed = _assign_ids(con)
     con.execute(
@@ -408,6 +409,7 @@ def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
         layers.setdefault(country.upper(), {}).update(mapping)
     _per_country(con, "pelias_layer", "layer", DEFAULT_LAYERS, layers)
     con.execute(f"CREATE MACRO int_id(key) AS {_hash_sql('key')}")
+    con.execute(_sql("division_shape.sql"))
     con.execute(_sql("hierarchy.sql"))
     con.execute(_sql("pelias.sql"))
     languages = [x.lower() for x in options.get("languages", ["en", "de", "fr", "it"])]

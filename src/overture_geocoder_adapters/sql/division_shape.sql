@@ -1,0 +1,43 @@
+-- The shape and kind of each division, corrected for two Overture habits. Tool-neutral, like
+-- profile.sql: Pelias uses it for its hierarchy, Nominatim to tag boundaries and their towns.
+
+-- Position in the Overture hierarchy, largest first.
+CREATE OR REPLACE MACRO subtype_rank(s) AS list_position(
+    ['country', 'dependency', 'macroregion', 'region', 'macrocounty', 'county', 'localadmin',
+     'locality', 'borough', 'macrohood', 'neighborhood', 'microhood'], s);
+
+-- The shape each division covers, and its kind. Two Overture habits need correcting here:
+-- - Some towns are only a point, and their area is another division with the same wikidata
+--   id: most German cities are a locality point and a county ("Köln"), Berlin and Hamburg a
+--   region. Such a town covers that area too, or nothing would be found inside it.
+-- - City districts are typed as towns too (Köln's "Innenstadt"). A town whose point lies in a
+--   city's area is taken as a borough of it, so the city stays the town. Only cities: a
+--   German Verbandsgemeinde is typed as a town as well, and its villages are real towns.
+-- lent marks an area that such a town point takes as its own, so that a geocoder linking a
+-- boundary to its town's point can use that town's point rather than the area's own.
+CREATE OR REPLACE TABLE division_shape AS
+WITH borrowed AS (
+    SELECT t.id, a.id AS area_id, a.geometry, a.subtype AS area_subtype
+    FROM geo_division t JOIN geo_division a
+      ON a.wikidata = t.wikidata AND a.country IS NOT DISTINCT FROM t.country
+    WHERE t.subtype = 'locality' AND NOT t.is_area AND a.is_area AND a.subtype <> 'locality'
+      AND ST_Intersects(a.geometry, t.label_point)
+    QUALIFY row_number() OVER (PARTITION BY t.id ORDER BY ST_Area(a.geometry), a.id) = 1
+),
+shape AS (
+    SELECT d.id, d.subtype, d.class, d.is_area OR b.id IS NOT NULL AS is_area,
+           coalesce(b.geometry, d.geometry) AS geometry, d.label_point, b.area_subtype
+    FROM geo_division d LEFT JOIN borrowed b USING (id)
+),
+town AS (
+    SELECT *, ST_Area(geometry) AS area FROM shape WHERE subtype = 'locality' AND is_area
+),
+part AS (
+    SELECT DISTINCT s.id
+    FROM town s JOIN town city
+      ON city.id <> s.id AND city.area > s.area AND ST_Intersects(city.geometry, s.label_point)
+    WHERE city.class = 'city' OR city.area_subtype IN ('county', 'region')
+)
+SELECT s.id, CASE WHEN p.id IS NOT NULL THEN 'borough' ELSE s.subtype END AS subtype, s.is_area, s.geometry,
+       s.id IN (SELECT area_id FROM borrowed) AS lent
+FROM shape s LEFT JOIN part p USING (id);

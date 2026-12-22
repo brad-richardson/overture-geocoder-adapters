@@ -41,7 +41,9 @@ FROM (VALUES
 
 CREATE OR REPLACE TABLE nominatim_raw AS
 WITH division_kind AS (
-    SELECT d.*, CASE WHEN d.subtype = 'locality' THEN coalesce(d.class, 'village')
+    -- A city district typed as a town is a suburb (see division_shape.sql).
+    SELECT d.*, s.lent, CASE WHEN s.subtype = 'borough' THEN 'suburb'
+                WHEN d.subtype = 'locality' THEN coalesce(d.class, 'village')
                 WHEN d.subtype IN ('macrohood', 'borough') THEN 'suburb'
                 WHEN d.subtype IN ('neighborhood', 'microhood') THEN 'neighbourhood'
                 WHEN d.subtype = 'dependency' THEN 'country'
@@ -50,7 +52,7 @@ WITH division_kind AS (
                 WHEN d.subtype = 'localadmin' THEN 'municipality'
                 ELSE d.subtype END AS place,
            tp.postcode AS town_postcode
-    FROM geo_division d LEFT JOIN geo_town_postcode tp USING (id)
+    FROM geo_division d JOIN division_shape s USING (id) LEFT JOIN geo_town_postcode tp USING (id)
 ),
 division AS (
     SELECT CASE WHEN is_area THEN 'R' ELSE 'N' END AS osm_type, d.id, source, 'division' AS feature_type,
@@ -60,9 +62,11 @@ division AS (
            CASE WHEN is_area THEN coalesce(own.level, dflt.level, 15) ELSE 15 END AS admin_level,
            clean(MAP {'country': d.country, 'postcode': town_postcode}) AS address,
            -- An area also names its kind of place, which with the node below lets Nominatim
-           -- link the two, as it links an OSM boundary to its town's node.
+           -- link the two, as it links an OSM boundary to its town's node. An area lent to a
+           -- town point (a German city's county) names none and gets no node: Nominatim then
+           -- links it to that town's point by their shared wikidata id.
            MAP {'wikidata': wikidata, 'population': population::VARCHAR,
-                'place': CASE WHEN is_area THEN place END} AS extra,
+                'place': CASE WHEN is_area AND NOT lent THEN place END} AS extra,
            geometry
     FROM division_kind d
     LEFT JOIN admin_level own ON own.country = d.country AND own.subtype = d.subtype
@@ -73,7 +77,7 @@ division AS (
     SELECT 'N', id, source, 'division', 'place', place, names, 15,
            clean(MAP {'country': country, 'postcode': town_postcode}),
            MAP {'wikidata': wikidata, 'population': population::VARCHAR}, label_point
-    FROM division_kind WHERE is_area AND ST_Intersects(geometry, label_point)  -- else no link
+    FROM division_kind WHERE is_area AND NOT lent AND ST_Intersects(geometry, label_point)  -- else no link
 ),
 street AS (
     -- Same rule Nominatim applies to its own input: minor ways need a name.

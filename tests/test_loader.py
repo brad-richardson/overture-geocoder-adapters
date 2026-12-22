@@ -514,6 +514,37 @@ def test_a_town_with_an_area_keeps_its_point(tmp_path, con):
         "POINT (9.2 47.3)")  # fmt: skip
 
 
+def test_nominatim_links_a_city_to_its_county_and_makes_districts_suburbs(tmp_path, con):
+    # As in Germany: the city Köln is a point, its area the county Köln with the same wikidata
+    # id, and the district Innenstadt is typed as a town with an area of its own.
+    county = "ST_GeomFromText('POLYGON((6.8 50.8, 7.1 50.8, 7.1 51.1, 6.8 51.1, 6.8 50.8))')"
+    district = (
+        "ST_GeomFromText('POLYGON((6.93 50.92, 6.97 50.92, 6.97 50.96, 6.93 50.96, 6.93 50.92))')"
+    )
+    write(con, tmp_path / "d.parquet", """SELECT id, subtype, class, {'primary': name} AS names, wikidata,
+        'DE' AS country, ST_Point(x, y) AS geometry FROM (VALUES
+        ('k', 'locality', 'city', 'Köln', 'Q365', 6.95, 50.94),
+        ('kc', 'county', NULL, 'Köln', 'Q365', 6.90, 50.90),
+        ('i', 'locality', NULL, 'Innenstadt', 'Q446857', 6.95, 50.94))
+        t(id, subtype, class, name, wikidata, x, y)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        CASE id WHEN 'kc' THEN {county} ELSE {district} END AS geometry
+        FROM '{tmp_path / "d.parquet"}' WHERE id <> 'k'""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")),
+          tmp_path / "out")  # fmt: skip
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        found = sorted((json.loads(r["extratags"])["overture:id"], r["osm_type"], r["type"],
+                        json.loads(r["extratags"]).get("place")) for r in csv.DictReader(f))  # fmt: skip
+    # The county gets no node and names no kind of place, so Nominatim links it to the city's
+    # node by wikidata, and the city is found at its centre. Innenstadt is a suburb, not the town.
+    assert found == [
+        ("i", "N", "suburb", None),
+        ("i", "R", "administrative", "suburb"),
+        ("k", "N", "city", None),
+        ("kc", "R", "administrative", None),
+    ]
+
+
 def test_a_town_gets_the_postcode_its_addresses_use(tmp_path, con):
     write(con, tmp_path / "d.parquet", """SELECT id, 'locality' AS subtype, {'primary': name} AS names,
         'FR' AS country, ST_Point(x, 45.0) AS geometry FROM (VALUES
