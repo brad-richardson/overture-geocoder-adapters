@@ -250,6 +250,9 @@ addresses twice. Netherlands times are from a 20-core, 62 GB machine with other 
 database was on a SATA SSD. Pelias has fewer records because it stores one per
 street, not one per road segment.
 
+Germany and France, against a stock Nominatim built from OpenStreetMap on the public
+geocoder-tester suites, are in [docs/comparison.md](docs/comparison.md).
+
 ### Rivers, parks, stations, bridges, buildings and road numbers
 
 Overture's base theme has many named things that people do not search for, such as fences and street

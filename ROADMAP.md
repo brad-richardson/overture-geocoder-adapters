@@ -4,12 +4,24 @@ What we would improve next, in rough order. This is a prototype: nothing here is
 
 ## Next
 
-1. **Larger areas.** The largest run so far is Japan in Pelias (22.9M records). Next would be
-   Germany or France, then a continent.
+1. **Larger areas.** Germany and France build in 7 to 16 minutes each (about 37M Nominatim
+   records for France). Memory is not the limit: France's build took 411 s with 24 GB and 525 s
+   with 12 GB, spilling the rest to disk. Importing Germany into Nominatim takes about three hours,
+   as it does from OSM. Next: a continent.
+2. **Comparison with OpenStreetMap.** Run the public
+   [geocoder-tester](https://github.com/geocoders/geocoder-tester) suites against these builds
+   and against a stock Nominatim built from OSM for the same country, so results have a baseline.
+   France and Germany are done ([docs/comparison.md](docs/comparison.md)): Overture leads on French
+   addresses, OSM on German places. Next: Germany again with the town fix, and Pelias counted on
+   the same checks as Nominatim.
+3. **Big cities in Pelias.** In Germany most cities are a town point whose area is a county or
+   region with the same wikidata id, and 675 of their districts are typed as towns. So Pelias gives
+   Köln's addresses the town "Innenstadt" and fails 94 of 95 station tests. Give the town the area
+   and treat a town inside another as a district ([docs/gaps.md](docs/gaps.md#divisions-towns)).
 
 ## Later
 
-2. **Better ranking.** Overture's confidence and population do not affect Nominatim's ranking.
+4. **Better ranking.** Overture's confidence and population do not affect Nominatim's ranking.
 
 ## Schema upkeep
 
