@@ -486,3 +486,29 @@ def test_address_names_get_ordinary_capitals(tmp_path, con):
         "none": "Puebla", "code": "Canelones", "clean": "EMS T34C Lane",
     }  # fmt: skip
     assert found["it"]["city"] == "Roma"
+
+
+def test_a_town_with_an_area_keeps_its_point(tmp_path, con):
+    box = "ST_GeomFromText('POLYGON((9 47, 10 47, 10 48, 9 48, 9 47))')"
+    write(con, tmp_path / "d.parquet", """SELECT * FROM (VALUES
+        ('in', 'locality', 'town', {'primary': 'Stadt'}, 'Q1', ST_Point(9.2, 47.3)),
+        ('out', 'locality', 'city', {'primary': 'Insel'}, NULL, ST_Point(11.0, 47.5)))
+        t(id, subtype, class, names, wikidata, geometry)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype,
+        names, {box} AS geometry FROM '{tmp_path / "d.parquet"}'""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")),
+          tmp_path / "out")  # fmt: skip
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        found = sorted((json.loads(r["extratags"])["overture:id"], r["osm_type"], r["class"], r["type"],
+                        json.loads(r["extratags"]).get("place")) for r in csv.DictReader(f))  # fmt: skip
+    # Nominatim links the boundary to the node of the same kind of place inside it, as it does
+    # for OSM. A point outside the area could not be linked, so it is left out.
+    assert found == [
+        ("in", "N", "place", "town", None),
+        ("in", "R", "boundary", "administrative", "town"),
+        ("out", "R", "boundary", "administrative", "city"),
+    ]
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        node = next(r for r in csv.DictReader(f) if r["osm_type"] == "N")
+    assert con.execute(f"SELECT ST_AsText(ST_GeomFromHEXWKB('{node['geometry']}'))").fetchone()[0] == (
+        "POINT (9.2 47.3)")  # fmt: skip
