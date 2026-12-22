@@ -20,8 +20,7 @@ What we would improve next, in rough order. This is a prototype: nothing here is
    gives such a town that area and makes a town inside a city a borough; France's arrondissements,
    typed as communes, are now a Pelias `county`, and towns get the postcode their addresses
    use ([docs/gaps.md](docs/gaps.md#divisions-towns)). Measured: Germany's checks went
-   from 221 to 271 of 408, France's from 6,091 to 6,160 of 8,994. Next: the 20 stations that still
-   give another place.
+   from 221 to 271 of 408, France's from 6,091 to 6,160 of 8,994. Next: France with the later changes.
 
 ## Later
 

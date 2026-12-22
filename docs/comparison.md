@@ -240,8 +240,9 @@ Germany was built and imported once more, with five changes:
 13 → 7, cities 6 → 4, from user input 24 → 23, Hannover house numbers 12 → 11. Villages (11), towns
 (10), autocomplete (7) and regions (4) did not change in number.
 
-- **Worse: "oeder weg 1, frankfurt"** finds the right address, but its town now has the English
-  name "Frankfurt", where the check expects "Frankfurt am Main".
+- **Worse: "oeder weg 1, frankfurt"** finds the right address. The check asks in English and
+  expects "Frankfurt am Main"; Overture's English name for the city is "Frankfurt", and the build now
+  passes English names on. In German the label is "Frankfurt am Main".
 - **Worse: "Lister Meile 29 C Hannover"** gives number 29, while 29 D, which failed before, passes.
 - **Same-named pairs:** for Münster, Plauen, Bergheim, Altenburg, Grefrath, Steinheim, Rheinau,
   Hasbergen, Neustadt and Burgau the district came first; now the town does in all ten.
@@ -250,3 +251,37 @@ Germany was built and imported once more, with five changes:
   town and searches for "Hauptbahnhof" alone, so "Magdeburg Hauptbahnhof" gives Dessau's; no data
   can fix that. The other 20 are another station, a street or a place nearby.
 - **Of the 11 extra checks, 3 pass:** Dresden, München and one of the two named Bautzener.
+
+**The 20 stations that gave another place.** Pelias splits a search into a name and a rest. The
+name must match; the rest is compared only with the areas a record lies in, never with its name. Of
+"Bahnhof Berlin Südkreuz" only "Bahnhof" had to match, so all of Berlin's stations tied. The
+build now also enters a station's own name as a second area, which Pelias searches but does not show.
+
+| Search | Answer | Distance | Why | With the rule |
+|---|---|---|---|---|
+| Bahnhof Berlin Gesundbrunnen | S Anhalter Bahnhof | 5 km | stations of a town tie | right |
+| Bahnhof Berlin Südkreuz | S Anhalter Bahnhof | 3 km | same | right |
+| Bahnhof Hamburg-Altona | Othmarschen | 3 km | same | right |
+| Bahnhof Hamburg Dammtor | Schnelsen | 10 km | same | right |
+| Bahnhof Köln Messe/Deutz | Tanzbrunnen, a park railway | 0.7 km | same | right |
+| Bahnhof München-Pasing | München (Bad Berka) | 303 km | same | right |
+| Bahnhof Berlin Zoologischer Garten | Bahnhof Zoo, Dresden, a park railway | 166 km | same | right |
+| Bahnhof Kassel-Wilhelmshöhe | a street, Bahnhof | 15 km | same | right |
+| Bahnhof Dresden-Neustadt | Bahnhof Zoo, Dresden, a park railway | 3 km | the parser takes Neustadt as the town | no change |
+| Bahnhof Frankfurt (Main) Süd | Mühlberg | 1 km | the parser takes Süd as the region | wrong, 36 km |
+| Bahnhof Hamm (Westfalen) | Maximilianpark, a museum railway | 5 km | Overture's name is "Hamm (Westf) Hbf", without "Bahnhof" | wrong, 79 km |
+| Bahnhof Cottbus | Zoo, a park railway | 2 km | same, "Cottbus Hauptbahnhof" | no change |
+| Bahnhof Weimar | Weimar Berkaer Bahnhof | 1.5 km | both names fit | no change |
+| Bahnhof Bietigheim-Bissingen | a street, Bahnhof | 0.2 km | the street's name is exactly the search | no change |
+| Aschaffenburg Hauptbahnhof | Aschaffenburg Hbf | 1.6 km | a second record of the station, in the wrong spot | no change |
+| Bahnhof Berlin-Lichtenberg | a street, Berlin | 347 km | the parser drops "Bahnhof" and looks for a street | no change |
+| Bahnhof Hamburg-Harburg | a street, Hamburg | 198 km | same | no change |
+| Bahnhof Berlin Potsdamer Platz | a street, Potsdamer Platz | 387 km | same | another street, 261 km |
+| Bahnhof Düsseldorf Flughafen | a street in Düsseldorf | 8 km | the parser drops "Bahnhof", looks for "Düsseldorf" | no change |
+| Bahnhof Berlin Friedrichstraße | Bahnhof Berlin-Hohenschönhausen | 10 km | read as "Bahnhof Berlin" on the street Friedrichstraße | no change |
+
+This was tried on a copy of the full index. The right station comes first for 73 of the 95 searches,
+from 65. The number of checks passed stays 271, because the eight still differ in name ("Berlin
+Südkreuz" for "Bahnhof Berlin Südkreuz"). On 400 random German stations, searched as "Bahnhof" and
+their name, the right one comes first for 355, from 229, and none got worse. Ranking stations by
+Deutsche Bahn's category, which Overture has, was tried too and changed nothing.

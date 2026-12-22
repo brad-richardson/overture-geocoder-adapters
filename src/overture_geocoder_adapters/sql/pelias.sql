@@ -116,19 +116,29 @@ GROUP BY ALL HAVING town IS NOT NULL AND min(postcode) = max(postcode);
 -- called "Hauptbahnhof" in another town. So a station gets the other forms as names, and the
 -- station word as its street. Its town or its name then decides between stations.
 -- popularity settles the rest: a town's own station before others, and halts last.
+-- Of "Bahnhof Berlin Südkreuz" Pelias looks for "Bahnhof" in the name and for the rest only among
+-- the areas that a record lies in, so all of Berlin's stations would tie. A station's own name is
+-- therefore a second entry of its town. Pelias displays only the first.
 CREATE OR REPLACE TABLE station AS
 WITH named AS (
     SELECT f.id, f.class, c.parents['locality'][1].name AS town,
            regexp_replace(regexp_replace(f.names['name'], '\bHbf\b\.?', 'Hauptbahnhof', 'g'),
                           '\b(Bhf|Bf)\b\.?', 'Bahnhof', 'g') AS name,
-           c.parents['country'][1].abbr IN ('DE', 'AT', 'LI') AS is_german
+           c.parents['country'][1].abbr IN ('DE', 'AT', 'LI') AS is_german,
+           trim(regexp_replace(f.names['name'], '(?i)\b((haupt)?bahnhof|hbf|bhf|bf)\b\.?', '', 'g')) AS own_name,
+           p.parents, f.source,
+           list_filter(['locality', 'borough', 'county'], lambda l: p.parents[l] IS NOT NULL)[1] AS area
     FROM geo_feature f
     JOIN record_key k ON k.feature_type = f.feature_type AND k.id = f.id
     JOIN contained c USING (divisions)
+    JOIN parents p ON p.divisions = k.divisions AND p.town_id IS NOT DISTINCT FROM k.town_id
     WHERE f.class IN ('railway_station', 'railway_halt')
 ),
 typed AS (
-    SELECT id, class, town, CASE
+    SELECT id, class, town, CASE WHEN own_name <> '' AND area IS NOT NULL
+               AND NOT list_contains(list_transform(parents[area], lambda a: a.name), own_name)
+               THEN map_concat(parents, MAP {area: list_append(parents[area],
+                   {'id': id, 'name': own_name, 'source': source, 'abbr': NULL})}) END AS parents, CASE
                WHEN regexp_full_match(name, '(?i)(haupt)?bahnhof( \(.*\))?') THEN concat_ws(' ', town, name)
                WHEN regexp_matches(name, '(?i)bahnhof') THEN name
                ELSE 'Bahnhof ' || name END AS name
@@ -138,7 +148,8 @@ SELECT id, concat_ws(';', name, CASE WHEN name LIKE '%Hauptbahnhof%' THEN replac
        regexp_extract(name, '(?i)\p{L}*bahnhof') AS street,
        CASE WHEN class = 'railway_halt' THEN 500
             WHEN trim(regexp_replace(name, '(?i)(haupt)?bahnhof', '')) = town THEN 2000
-            ELSE 1000 END::BIGINT AS popularity
+            ELSE 1000 END::BIGINT AS popularity,
+       to_json(parents) AS parent_json
 FROM typed;
 
 CREATE OR REPLACE VIEW pelias_rows AS

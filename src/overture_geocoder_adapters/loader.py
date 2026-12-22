@@ -450,13 +450,14 @@ def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
                    -- Pelias finds a postcode by looking for it among the record's own parents.
                    CASE feature_type WHEN 'postcode' THEN json_merge_patch(coalesce(p.json, '{{}}'), to_json(
                        {{'postalcode': [{{'id': pelias_rows.id, 'name': postcode, 'source': source}}]}}))
-                   ELSE p.json END AS parent_json,
+                   ELSE coalesce(st.parent_json, p.json) END AS parent_json,
                    to_json({{'id': pelias_rows.id, 'type': feature_type}}) AS addendum_json_overture
             FROM pelias_rows
             LEFT JOIN record_key k USING (feature_type, id)
             LEFT JOIN (SELECT divisions, town_id, to_json(parents) AS json FROM parents) p
                    ON p.divisions IS NOT DISTINCT FROM k.divisions
                   AND p.town_id IS NOT DISTINCT FROM k.town_id
+            LEFT JOIN (SELECT id AS station_id, parent_json FROM station) st ON station_id = pelias_rows.id
         ) TO {_quote(str(out / "pelias.csv"))} (HEADER)"""
     )
     con.execute(

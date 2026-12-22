@@ -787,10 +787,18 @@ def test_pelias_finds_german_stations_as_people_type_them(tmp_path, con):
         ('bare', 'Hauptbahnhof', 'railway_station', 7.3), ('halt', 'Bamberg Süd', 'railway_halt', 7.4),
         ('bf', 'Bf. Deutz', 'railway_station', 7.45), ('ost', 'Berlin Ostbahnhof', 'railway_station', 7.47), ('bus', 'Bahnhof', 'bus_stop', 7.46),
         ('lyon', 'Gare de Lyon', 'railway_station', 1.0)) t(id, name, class, x)""")  # fmt: skip
+    records = built(tmp_path, path)
     found = {
         k: (r["name"], json.loads(r["name_json"] or "[]"), r["street"], r["popularity"])
-        for k, r in built(tmp_path, path).items()
+        for k, r in records.items()
     }
+    # Pelias looks for "Süd" of "Bahnhof Bamberg Süd" only among the areas, and shows the first.
+    towns = {
+        k: [t["name"] for t in json.loads(records[k]["parent_json"] or "{}").get("locality", [])]
+        for k in ("hbf", "town", "bare", "halt", "bus", "lyon")
+    }
+    assert towns == {"hbf": ["Bamberg", "Dortmund"], "town": ["Bamberg"], "bare": ["Bamberg"],
+                     "halt": ["Bamberg", "Bamberg Süd"], "bus": ["Bamberg"], "lyon": []}  # fmt: skip
     assert found["hbf"] == (
         "Dortmund Hbf",
         ["Dortmund Hauptbahnhof"],
