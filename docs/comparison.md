@@ -193,13 +193,13 @@ Hohenschönhausen), the town instead of its station (Aschaffenburg), and three w
 missing or named otherwise than the check expects (Fürth's station has no town; "Ludwigshafen am
 Rhein" for "Ludwigshafen"; "Münster" for "Münster (Westfalen)").
 
-**The 11 extra checks**, which only Pelias runs, all still fail:
+**The 11 extra checks**, which only Pelias runs, all still failed in that build:
 
 - `test_berlin_2` (Rosa-Luxemburg-Straße 22): expects OpenStreetMap node 736787797, so only an
   OpenStreetMap build can pass it. Pelias finds the address.
 - The other 10 come from the location bias file, which asks in English and expects "Germany". Pelias
-  answered "Deutschland" in every one, as the build gave it no English names (fixed in 8635fb4, not
-  yet measured). Besides that:
+  answered "Deutschland" in every one, as the build gave it no English names (fixed in 8635fb4,
+  measured below). Besides that:
   - Bautzener, near Hoyerswerda: gives the Bautzener Brücke, 500 m from the focus point, not Bautzener Allee.
   - Bautzener, in Berlin: right street and postcode; fails only on the country.
   - Dresden, from near Freiburg: right city; fails only on the country.
@@ -211,23 +211,42 @@ Rhein" for "Ludwigshafen"; "Münster" for "Münster (Westfalen)").
   - Berliner, in Bremen: right venue, Berliner Bär; Overture gives it no postcode.
   - Bahnhof, in Bremen: gives a hamlet called Bahnhof 300 km away. Pelias answers a single word
     that names a place from its town list, ignoring the focus point; Lloyd-Bahnhof is in the index.
-  - München, from Bremen: expects "Munich". Overture's München has no English name, so the fix
-    does not help.
+  - München, from Bremen: expects "Munich", which Overture has as the city's English name.
 
-With the English names, Dresden and Bautzener (Berlin) should pass. The rest need postcodes on
-streets and town answers, or changes in Pelias.
+Apart from the country, most need postcodes on streets and town answers, or changes in Pelias.
 
-**Changed since, not yet measured on a full build:**
+### Pelias rebuilt again
 
-- A German railway station gets the names people type ("Dortmund Hauptbahnhof" for "Dortmund Hbf",
-  "Bahnhof Bamberg" for "Bamberg") and its station word as its street, which is what Pelias looks for.
-  Names alone changed nothing. Tried on a copy of the index above, station failures fell from 93 to
-  60, and 31 of those 60 are the right station under Overture's name, "Dortmund Hbf". About ten cannot
-  be won in the data: for "Magdeburg Hauptbahnhof" Pelias's parser drops the town and searches for
-  "Hauptbahnhof" alone.
-- A district no longer outranks a larger town of its name. Ten such pairs were tried (Münster, Plauen,
-  Bergheim, Altenburg, Grefrath and five more): the district came first in all ten, now the town
-  does. France's districts were already below towns (Lille, Toulon, Dijon and four more).
+Germany was built and imported once more, with five changes:
+
+- A railway station gets the names people type ("Dortmund Hauptbahnhof" for "Dortmund Hbf",
+  "Bahnhof Bamberg" for "Bamberg") and its station word as its street, which is what Pelias looks
+  for. In a trial, the names alone changed nothing.
+- A district no longer outranks a larger town of its name.
 - A street has the postcode of its addresses, if they all share one.
+- Places have preferred names in the languages Pelias is built for.
 - The smaller of two towns is taken only in Germany, where municipalities belong to associations. In
-  France the merged commune is the town, even where a check still expects the former one.
+  France the merged commune is the town, even where a check still expects the former one. France
+  has not been rebuilt with this.
+
+| | Overture → Pelias, first fixes | now |
+|---|---|---|
+| Checks passed, the same 408 | 228 (56%) | 271 (66%) |
+| With the 11 extra checks | 228 of 419 (54%) | 274 of 419 (65%) |
+| Build, then import | 40 min, then 37 min | 29 min, then 49 min, beside other work |
+| Peak memory | 10.4 GiB (Elasticsearch) | 9.2 GiB (Elasticsearch) |
+
+45 of the 408 got better and 2 worse. Failures that changed: train stations 93 → 60, everything else
+13 → 7, cities 6 → 4, from user input 24 → 23, Hannover house numbers 12 → 11. Villages (11), towns
+(10), autocomplete (7) and regions (4) did not change in number.
+
+- **Worse: "oeder weg 1, frankfurt"** finds the right address, but its town now has the English
+  name "Frankfurt", where the check expects "Frankfurt am Main".
+- **Worse: "Lister Meile 29 C Hannover"** gives number 29, while 29 D, which failed before, passes.
+- **Same-named pairs:** for Münster, Plauen, Bergheim, Altenburg, Grefrath, Steinheim, Rheinau,
+  Hasbergen, Neustadt and Burgau the district came first; now the town does in all ten.
+- **The 60 stations that still fail:** 30 answers are the right station, mostly under Overture's
+  own name ("Dortmund Hbf") or without the city the check expects. For 10, Pelias's parser drops the
+  town and searches for "Hauptbahnhof" alone, so "Magdeburg Hauptbahnhof" gives Dessau's; no data
+  can fix that. The other 20 are another station, a street or a place nearby.
+- **Of the 11 extra checks, 3 pass:** Dresden, München and one of the two named Bautzener.
