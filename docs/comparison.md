@@ -81,6 +81,43 @@ France's own address base (BAN) too: for each sampled address, BAN's geocoder fi
 not the number. 36% are written another way, such as "Rue Florimont" and "Rue du Florimont". 2%,
 and 3% of public buildings, were faults in this adapter, since fixed.
 
+### Pelias after the fixes
+
+Pelias was rebuilt with the three fixes the failure sample pointed to:
+- France's arrondissements, which Overture types `localadmin`, are now Pelias's `county`;
+- a town gets the postcode most of its addresses use;
+- a city that is only a point gets its county's area, and districts inside it become boroughs.
+
+| | Overture → Pelias, before | after the fixes |
+|---|---|---|
+| Checks passed, the same 8,994 | 6,091 (68%) | 6,160 (68%) |
+| With the 3,249 checks that have a focus point | 8,406 of 12,242 (69%) | 8,475 of 12,242 (69%) |
+| Build, then import | 11 min, then 35 min | 21 min, then 47 min |
+| Peak memory | 12.2 GiB (Elasticsearch) | 10.1 GiB (Elasticsearch) |
+
+Failures on the same 8,994 checks, where they changed: addresses 1,458 → 1,407, public buildings'
+addresses 327 → 317, postal relays' addresses 172 → 165, from user input 81 → 80; total 2,903 →
+2,834. 101 checks got better and 32 worse:
+
+- **59 are ties, 37 better and 22 worse.** For "2 Rue des Rosiers 61250", Damigny, Lonrai and
+  Condé-sur-Sarthe all have that address with that postcode, and Pelias scores them the same. The
+  rebuilt index puts them in another order, so these 15 net checks are chance, not a fix.
+- **41 better: a street and a town that is also an arrondissement** ("20 Rue des Coquelicots
+  Strasbourg", Caen, Lille, Le Mans, Cambrai). Pelias had matched the town name to the
+  arrondissement and searched all of it. No check got worse from this change.
+- **13 better, 5 worse: a street and a postcode, where the address now takes the smaller town
+  around it.** The rule was made for Germany's Verbandsgemeinden. In France it gives the former
+  communes inside a merged one. Most of the 13 expect such a former commune, as the checks predate
+  the mergers (Malesherbes, Segré, Percy); the 5 expect the larger town (Gap, not Romette;
+  Héricourt, not Bussurel).
+- **15 others, 10 better and 5 worse.** The better ones are fuzzy spellings, public buildings and
+  a town hall. The worse ones are a postcode Overture's Grenoble does not use (38000), a street
+  Overture names differently, a misspelled town, a theatre and a public building.
+
+The towns did not gain from their postcode: Pelias answers a search for a town alone from its
+placeholder service, which has no postcodes. Searches that go through Elasticsearch, and Nominatim,
+can use it.
+
 ## Germany
 
 "Town points" is the build that keeps a town's point beside its area (see below). Pelias is the
