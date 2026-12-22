@@ -13,8 +13,8 @@ the same country, and Pelias loaded from Overture.
   as the city when `city` is absent, so Pelias is not failed for naming the town in another field.
 - **Pelias ran more checks than Nominatim.** geocoder-tester skips checks that carry a focus point
   when it talks to Nominatim, which has no location bias. Pelias runs them, so its totals include
-  3,249 more checks in France and 11 more in Germany. Its pass rate is not directly comparable
-  with Nominatim's until it is counted on the same checks.
+  3,249 more checks in France and 11 more in Germany. For France, Pelias is also counted on
+  exactly the checks Nominatim ran, which is the figure to compare.
 - Germany's Overture build fills addresses from OpenStreetMap where Overture has none (2.6M,
   mostly Bavaria). France's is Overture only, and leaves out the overseas départements: their
   addresses say FR but their divisions have their own codes (see [gaps.md](gaps.md)).
@@ -24,17 +24,18 @@ the same country, and Pelias loaded from Overture.
 
 | | Overture → Nominatim | OSM → Nominatim | Overture → Pelias |
 |---|---|---|---|
-| Checks passed | 5,619 of 8,994 (62%) | 4,113 of 8,994 (46%) | 8,406 of 12,242 (69%), a larger set |
+| Checks passed, the same 8,994 | 5,619 (62%) | 4,113 (46%) | 6,091 (68%) |
+| With the 3,249 checks that have a focus point | skipped | skipped | 8,406 of 12,242 (69%) |
 | Import | 2 h 31 min | 2 h 9 min | 35 min |
 | Database or index | 76 GB | 106 GB | 17.8 GB |
 | Peak memory | 26.8 GiB, including file cache | 10.7 GiB | 12.2 GiB (Elasticsearch) |
 
-Failures by test file (Pelias counts include its extra checks):
+Failures by test file, on the same 8,994 checks:
 
 | File | Overture → Nominatim | OSM → Nominatim | Overture → Pelias |
 |---|---|---|---|
-| addresses | 1,661 | 3,210 | 2,188 |
-| addresses, fuzzy | 626 | 626 | 752 |
+| addresses | 1,661 | 3,210 | 1,458 |
+| addresses, fuzzy | 626 | 626 | 566 |
 | public buildings' addresses | 552 | 535 | 327 |
 | postal relays' addresses | 145 | 180 | 172 |
 | from user input | 100 | 101 | 81 |
@@ -42,12 +43,13 @@ Failures by test file (Pelias counts include its extra checks):
 | towns and regions (`test_admin`) | 33 | 13 | 34 |
 | culture buildings and their POIs | 78 | 66 | 70 |
 | other POIs, theatres, tourism | 56 | 48 | 71 |
-| everything else | 84 | 62 | 105 |
-| **total** | **3,375** | **4,881** | **3,836** |
+| everything else | 84 | 62 | 88 |
+| **total** | **3,375** | **4,881** | **2,903** |
 
 Overture's lead is house numbers: OpenStreetMap lacks many rural ones. For "11 Rue de la Caverne
 Bernardswiller" it returns only the street, while Overture has the house. OpenStreetMap does
-better on towns.
+better on towns. Pelias, from the same Overture data, fails 203 fewer addresses than Nominatim
+and 225 fewer public buildings' addresses, but more theatres, tourist sites and other POIs (71 to 56).
 
 ## Germany
 
