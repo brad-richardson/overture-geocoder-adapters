@@ -83,31 +83,38 @@ and 3% of public buildings, were faults in this adapter, since fixed.
 
 ## Germany
 
-Without the town fix described below:
+"Town points" is the build that keeps a town's point beside its area (see below). Pelias is the
+build before its city fix; its 11 extra checks all fail, so it passes 221 of these 408 too (54%).
 
-| | Overture → Nominatim | OSM → Nominatim | Overture → Pelias |
-|---|---|---|---|
-| Checks passed | 238 of 408 (58%) | 298 of 408 (73%) | 221 of 419 (53%), a larger set |
-| Import | 2 h 40 min | 2 h 45 min | 31 min |
-| Database or index | 74 GB | 107 GB | 15 GB |
-| Peak memory | not logged | 12.3 GiB | 9.1 GiB (Elasticsearch) |
+| | Overture → Nominatim | with town points | OSM → Nominatim | Overture → Pelias |
+|---|---|---|---|---|
+| Checks passed | 238 of 408 (58%) | 231 of 408 (57%) | 298 of 408 (73%) | 221 of 419 (53%), a larger set |
+| Import | 2 h 40 min | 4 h 25 min, on a busy server | 2 h 45 min | 31 min |
+| Database or index | 74 GB | 74 GB | 107 GB | 15 GB |
+| Peak memory | not logged | 26.0 GiB | 12.3 GiB | 9.1 GiB (Elasticsearch) |
 
-| File | Overture → Nominatim | OSM → Nominatim | Overture → Pelias |
-|---|---|---|---|
-| towns | 59 | 23 | 10 |
-| villages | 24 | 8 | 12 |
-| cities | 18 | 13 | 5 |
-| regions | 4 | 0 | 4 |
-| train stations | 19 | 37 | 94 |
-| from user input | 20 | 11 | 28 |
-| Hannover house numbers | 13 | 6 | 14 |
-| autocomplete | 6 | 6 | 7 |
-| location bias | 0 | 0 | 10 |
-| everything else | 7 | 6 | 14 |
-| **total** | **170** | **110** | **198** |
+Failures by file:
+
+| File | Overture → Nominatim | with town points | OSM → Nominatim | Overture → Pelias |
+|---|---|---|---|---|
+| towns | 59 | 13 | 23 | 10 |
+| villages | 24 | 9 | 8 | 12 |
+| cities | 18 | 46 | 13 | 5 |
+| regions | 4 | 4 | 0 | 4 |
+| train stations | 19 | 55 | 37 | 94 |
+| from user input | 20 | 24 | 11 | 28 |
+| Hannover house numbers | 13 | 13 | 6 | 14 |
+| autocomplete | 6 | 6 | 6 | 7 |
+| location bias | 0 | 0 | 0 | 10 |
+| everything else | 7 | 7 | 6 | 14 |
+| **total** | **170** | **177** | **110** | **198** |
 
 Germany's suite is mostly places. 89 of Overture's 170 Nominatim misses were towns found at the
 middle of their boundary, not at the town centre, because a town with an area lost its point.
-The build now keeps the point and lets Nominatim link the two; the Germany run with that fix is
-in progress. Pelias fails stations because most big German cities have no town area (see
-[gaps.md](gaps.md#divisions-towns) and the roadmap).
+Keeping the point fixed 46 towns and 15 villages, but broke 33 cities and 37 main stations: where
+Overture's city is a point and its area a county or state with the same Wikidata id (Dortmund,
+Berlin), the county got a point of its own, so Nominatim no longer linked it to the city's point,
+and city districts that Overture types as towns ("Innenstadt West") became the station's city.
+Both are fixed in the build (ff3217f) but not yet measured: a Germany import takes 3 to 4 hours.
+Pelias fails stations because most big German cities have no town area (see
+[gaps.md](gaps.md#divisions-towns)); its build now borrows the county's area, measured below.
