@@ -51,6 +51,36 @@ Bernardswiller" it returns only the street, while Overture has the house. OpenSt
 better on towns. Pelias, from the same Overture data, fails 203 fewer addresses than Nominatim
 and 225 fewer public buildings' addresses, but more theatres, tourist sites and other POIs (71 to 56).
 
+### Some checks cannot be passed
+
+All three scores are low partly because some checks are wrong. We sorted a random 150 of Pelias's
+1,458 address failures and 150 of its 327 public-building failures by cause, before any change was
+made and without removing any check. A quarter of the address failures (38, 95% interval 19–33%)
+and a fifth of the building failures (32, 16–29%) are checks that no engine should pass:
+
+- postcodes that lost their leading zero ("3110" for 03110);
+- communes merged or renamed since the check was written (Olonne-sur-Mer, Malesherbes, Segré);
+- Cedex postcodes that no address uses;
+- building checks without a house number that expect a point within 100 m.
+
+From the sample, between 330 and 930 of the 8,994 checks are of this kind. The lower figure counts
+only the sorted files; the upper also assumes the unsorted files (fuzzy addresses, postal relays,
+POIs) have as many as the address file at most. So no engine can score more than about 90–96%. If
+these checks fail in every engine, as a wrong postcode must, the score on the sound checks is likely
+to be:
+
+| | Overture → Nominatim | OSM → Nominatim | Overture → Pelias |
+|---|---|---|---|
+| Measured, all 8,994 | 62% | 46% | 68% |
+| On the sound checks, likely range | 65–70% | 48–51% | 70–76% |
+
+The ranking does not change. The checks stay in every count above.
+
+Of the rest of Pelias's sampled failures, 35% of addresses are missing from Overture, and from
+France's own address base (BAN) too: for each sampled address, BAN's geocoder finds the street but
+not the number. 36% are written another way, such as "Rue Florimont" and "Rue du Florimont". 2%,
+and 3% of public buildings, were faults in this adapter, since fixed.
+
 ## Germany
 
 Without the town fix described below:
