@@ -40,9 +40,29 @@ FROM (VALUES
 ) AS t(feature_type, tag, value, classes);
 
 CREATE OR REPLACE TABLE nominatim_raw AS
-WITH division_kind AS (
+WITH district_word AS (
+    -- Nominatim also indexes a name without its brackets, so "Augsburg (district)", the English
+    -- name of Landkreis Augsburg, made that district as good an answer for "Augsburg" as the
+    -- city. Such a name keeps its words and loses the brackets. Only where a town in or beside
+    -- the district has that name: "Ammerland (arrondissement)" is still Ammerland.
+    SELECT DISTINCT d.id, d.value
+    FROM (SELECT id, geometry, unnest(map_values(names)) AS value FROM geo_division
+          WHERE subtype IN ('macrocounty', 'county') AND is_area AND NOT contains(names['name'], '(')) d
+    JOIN (SELECT label_point, unnest(map_values(names)) AS value FROM geo_division
+          WHERE subtype = 'locality' AND class IN ('city', 'town')) t
+      ON regexp_replace(d.value, '\s*\([^()]+\)\s*$', '') = regexp_replace(t.value, '\s*\([^()]+\)\s*$', '')
+    WHERE regexp_matches(d.value, '\([^()]+\)\s*$') AND ST_Intersects(ST_Envelope(d.geometry), t.label_point)
+),
+renamed AS (
+    SELECT d.id, map_from_entries(list_transform(map_entries(any_value(d.names)), lambda e: {
+               'key': e.key, 'value': CASE WHEN list_contains(list(w.value), e.value)
+                   THEN regexp_replace(e.value, '\s*\(([^()]+)\)\s*$', ' \1') ELSE e.value END})) AS names
+    FROM geo_division d JOIN district_word w USING (id) GROUP BY d.id
+),
+division_kind AS (
     -- A city district typed as a town is a suburb (see division_shape.sql).
-    SELECT d.*, s.lent, CASE WHEN s.subtype = 'borough' THEN 'suburb'
+    SELECT d.* REPLACE (CASE WHEN s.lent THEN d.names ELSE coalesce(r.names, d.names) END AS names),
+           s.lent, s.lent_to, CASE WHEN s.subtype = 'borough' THEN 'suburb'
                 WHEN d.subtype = 'locality' THEN coalesce(d.class, 'village')
                 WHEN d.subtype IN ('macrohood', 'borough') THEN 'suburb'
                 WHEN d.subtype IN ('neighborhood', 'microhood') THEN 'neighbourhood'
@@ -53,6 +73,7 @@ WITH division_kind AS (
                 ELSE d.subtype END AS place,
            tp.postcode AS town_postcode
     FROM geo_division d JOIN division_shape s USING (id) LEFT JOIN geo_town_postcode tp USING (id)
+         LEFT JOIN renamed r USING (id)
 ),
 division AS (
     SELECT CASE WHEN is_area THEN 'R' ELSE 'N' END AS osm_type, d.id, source, 'division' AS feature_type,
@@ -64,9 +85,11 @@ division AS (
            -- An area also names its kind of place, which with the node below lets Nominatim
            -- link the two, as it links an OSM boundary to its town's node. An area lent to a
            -- town point (a German city's county) names none and gets no node: Nominatim then
-           -- links it to that town's point by their shared wikidata id.
-           MAP {'wikidata': wikidata, 'population': population::VARCHAR,
-                'place': CASE WHEN is_area AND NOT lent THEN place END} AS extra,
+           -- links it to that town's point by their shared wikidata id. If only their names are
+           -- the same, it names the town's kind of place and no wikidata id, as Nominatim links by
+           -- name only when the ids do not differ.
+           MAP {'wikidata': CASE WHEN lent_to IS NULL THEN wikidata END, 'population': population::VARCHAR,
+                'place': CASE WHEN is_area AND NOT lent THEN place ELSE lent_to END} AS extra,
            geometry
     FROM division_kind d
     LEFT JOIN admin_level own ON own.country = d.country AND own.subtype = d.subtype

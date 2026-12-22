@@ -582,6 +582,49 @@ def test_nominatim_links_a_city_to_its_county_and_makes_districts_suburbs(tmp_pa
     ]
 
 
+def test_nominatim_gives_a_district_no_name_that_is_only_its_city(tmp_path, con):
+    # Nominatim indexes "Augsburg (district)" as "Augsburg" too, as good a match as the city.
+    square = "ST_GeomFromText('POLYGON((10 48, 11 48, 11 49, 10 49, 10 48))')"
+    write(con, tmp_path / "d.parquet", """SELECT id, subtype, class,
+        {'primary': name, 'common': MAP {'en': english}} AS names, wikidata, 'DE' AS country,
+        ST_Point(10.5, 48.5) AS geometry FROM (VALUES
+        ('land', 'county', NULL, 'Landkreis Augsburg', 'Augsburg (district)', 'Q10414'),
+        ('town', 'locality', 'town', 'Verden (Aller)', 'Verden (Aller)', 'Q1'),
+        ('halle', 'locality', 'city', 'Halle (Saale)', 'Halle (Saale)', 'Q2814'),
+        ('halle-area', 'county', NULL, 'Halle', 'Halle (Saale)', 'Q2814'),
+        ('city', 'locality', 'city', 'Augsburg', 'Augsburg', 'Q2749'),
+        ('moor', 'county', NULL, 'Landkreis Ammerland', 'Ammerland (district)', 'Q5881'),
+        ('hamlet', 'locality', 'village', 'Ammerland', 'Ammerland', 'Q3'),
+        ('fuerth', 'locality', 'city', 'Fürth', 'Fürth', 'Q117336700'),
+        ('fuerth-area', 'county', NULL, 'Fürth', 'Fürth', 'Q3075'))
+        t(id, subtype, class, name, english, wikidata)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        {square} AS geometry FROM '{tmp_path / "d.parquet"}' WHERE subtype = 'county'""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")),
+          tmp_path / "out")  # fmt: skip
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        read = [
+            (json.loads(r["extratags"]), r["osm_type"], json.loads(r["name"]))
+            for r in csv.DictReader(f)
+        ]
+    found = {(extra["overture:id"], kind): name for extra, kind, name in read}
+    # The district keeps the words, on its area and on its point. A town keeps its brackets,
+    # and so does the county that is a city's own area.
+    for kind in "NR":
+        assert found["land", kind]["name"] == "Landkreis Augsburg"
+        assert found["land", kind]["name:en"] == "Augsburg district"
+    # Ammerland is no town's name but a village's, so the district keeps it.
+    assert found["moor", "R"]["name:en"] == "Ammerland (district)"
+    assert found["town", "N"]["name"] == found["town", "N"]["name:en"] == "Verden (Aller)"
+    assert found["halle", "N"]["name:en"] == found["halle-area", "R"]["name:en"] == "Halle (Saale)"
+    # Fürth and its area have different wikidata ids. The area gets no point of its own, and
+    # names the city's kind of place and no id, so that Nominatim links the two by name.
+    places = {(extra["overture:id"], kind): extra.get("place") for extra, kind, _ in read}
+    assert places["fuerth-area", "R"] == "city" and ("fuerth-area", "N") not in places
+    assert [e.get("wikidata") for e, kind, _ in read if e["overture:id"] == "fuerth-area"] == [None]
+    assert places["halle-area", "R"] is None and places["land", "R"] == "county"
+
+
 def test_a_town_gets_the_postcode_its_addresses_use(tmp_path, con):
     write(con, tmp_path / "d.parquet", """SELECT id, 'locality' AS subtype, {'primary': name} AS names,
         'FR' AS country, ST_Point(x, 45.0) AS geometry FROM (VALUES

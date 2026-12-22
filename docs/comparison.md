@@ -227,6 +227,27 @@ Failures by file:
   point, and fails on the name.
 - **The database was measured once a minute,** so a shorter peak would be missed.
 
+**Two rules for names, added after that import.** Both concern Overture's data for German cities:
+
+- **"Augsburg (district)"** is Landkreis Augsburg's English name in Overture. Nominatim also indexes a
+  name without its brackets, so the district was as good an answer for "Augsburg" as the city. The
+  brackets now go ("Augsburg district") where a town in or beside the district has that name: 27
+  districts. The others keep theirs, or "Ammerland" would find a village elsewhere.
+- **11 cities have another Wikidata id than their own area** (Fürth, Erlangen, Würzburg, Straubing), so
+  they were not linked. In Germany they are now matched by name.
+
+These were tried on the imported database, by changing the rows that the new build changes and
+indexing them again. No full import has them yet.
+
+| Germany, the same 408 | As imported | With the two rules | OSM → Nominatim |
+|---|---|---|---|
+| Checks passed | 305 (75%) | 314 (77%) | 298 (73%) |
+| Cities that fail, of 82 | 14 | 6 | 13 |
+| Towns that fail, of 80 | 13 | 12 | 23 |
+
+9 checks got better and none worse. Of the 14 cities, the 6 that gave a district are right, and so are
+Erlangen and Würzburg. OpenStreetMap passes 30 checks that this fails, and fails 47 that it passes.
+
 ### Pelias after the fixes
 
 Pelias was rebuilt with the same three fixes as France's.
