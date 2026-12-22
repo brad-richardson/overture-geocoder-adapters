@@ -180,12 +180,11 @@ Failures that changed: train stations 94 → 93, from user input 28 → 24, Hann
 - **2 better whose town changed in the same rebuild:** Fichtenstraße 5 Oberwolfach and the
   village Gestorf (Springe).
 - **1 worse: "Münster" now gives Stuttgart's district Münster** instead of the city of Münster.
-  The district is now a borough, and Pelias ranks it first although only the city has a
-  population.
+  The district had become a borough, and Pelias puts every borough before every town under 500,000
+  people. Fixed since, see below.
 
-**Stations were not what the city fix was for.** An earlier version of this page said Pelias failed
-them because big cities had no area. That was wrong: 88 of the 93 failing station searches return a
-street. Pelias's parser reads "Dortmund Hauptbahnhof" or "Berlin Ostbahnhof" as a street name, and
+**Stations fail for another reason:** 88 of the 93 failing station searches return a street.
+Pelias's parser reads "Dortmund Hauptbahnhof" or "Berlin Ostbahnhof" as a street name, and
 Pelias answers with a street called "Hauptbahnhof", "Bahnhof" or "Berlin" somewhere else. Overture
 has 340 road segments in Germany named Bahnhof, Hauptbahnhof, Berlin or Karlsruhe, mostly
 residential and service roads, taken from OpenStreetMap. The stations are in the index: "Dortmund Hbf" finds Dortmund's station, and autocomplete
@@ -217,3 +216,18 @@ Rhein" for "Ludwigshafen"; "Münster" for "Münster (Westfalen)").
 
 With the English names, Dresden and Bautzener (Berlin) should pass. The rest need postcodes on
 streets and town answers, or changes in Pelias.
+
+**Changed since, not yet measured on a full build:**
+
+- A German railway station gets the names people type ("Dortmund Hauptbahnhof" for "Dortmund Hbf",
+  "Bahnhof Bamberg" for "Bamberg") and its station word as its street, which is what Pelias looks for.
+  Names alone changed nothing. Tried on a copy of the index above, station failures fell from 93 to
+  60, and 31 of those 60 are the right station under Overture's name, "Dortmund Hbf". About ten cannot
+  be won in the data: for "Magdeburg Hauptbahnhof" Pelias's parser drops the town and searches for
+  "Hauptbahnhof" alone.
+- A district no longer outranks a larger town of its name. Ten such pairs were tried (Münster, Plauen,
+  Bergheim, Altenburg, Grefrath and five more): the district came first in all ten, now the town
+  does. France's districts were already below towns (Lille, Toulon, Dijon and four more).
+- A street has the postcode of its addresses, if they all share one.
+- The smaller of two towns is taken only in Germany, where municipalities belong to associations. In
+  France the merged commune is the town, even where a check still expects the former one.

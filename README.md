@@ -360,6 +360,19 @@ Postcode points are derived from these same places, so that row is somewhat flat
 In Slovakia and Tokyo the weak spots come from how each engine reads queries, not from missing
 records: reverse geocoding returned the right record every time there. [docs/findings.md](docs/findings.md) has the causes.
 
+Two settings adapt Pelias to a country. The values shown are the defaults:
+
+```toml
+[pelias]
+# Where a record lies in two towns, the smaller one is its town. For countries whose municipalities
+# belong to associations that Overture types as towns too. Elsewhere it is the larger one: in France
+# the smaller is a former commune, since merged.
+smallest_town = ["DE"]
+
+[pelias.layers.FR]          # Overture subtype -> Pelias layer
+localadmin = "county"       # France's are arrondissements, which hold dozens of towns
+```
+
 [docs/features.md](docs/features.md) shows which geocoding features work, which are missing, and whether Overture has the data.
 See [docs/findings.md](docs/findings.md) for limitations and what upstream support would fix, and
 [ROADMAP.md](ROADMAP.md) for what comes next.
