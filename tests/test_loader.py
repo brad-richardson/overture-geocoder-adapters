@@ -253,6 +253,43 @@ def test_pelias_learns_town_names_missing_from_divisions(tmp_path, con):
     assert sorted(json.loads(row)["name:und_x_variant"]) == ["Gamprin", "Gamprin-Bendern"]
 
 
+def test_pelias_names_divisions_in_the_languages_it_serves(tmp_path, con):
+    # Pelias labels a result in the language asked for from these; without them a search in
+    # English says "Deutschland".
+    write(
+        con,
+        tmp_path / "d.parquet",
+        """SELECT 'c' AS id, 'country' AS subtype, 'DE' AS country, ST_Point(10, 51) AS geometry,
+        {'primary': 'Deutschland', 'common': MAP {'en': 'Germany', 'fr': 'Allemagne', 'es': 'Alemania'}}
+        AS names""",
+    )
+    build(config(tmp_path, ("m", "division", "d.parquet")), tmp_path / "out", "pelias")
+    (row,) = (tmp_path / "out" / "wof.extract").read_text().splitlines()
+    preferred = {k: v for k, v in json.loads(row).items() if k.endswith("_x_preferred")}
+    # Spanish is not one of the languages Pelias is built for here.
+    assert preferred == {"name:eng_x_preferred": ["Germany"], "name:fra_x_preferred": ["Allemagne"]}
+
+
+def test_pelias_does_not_give_a_village_the_translated_name_of_its_town(tmp_path, con):
+    # Pelias renames a place to the translation of its parent of the same kind.
+    path = pelias_rows(tmp_path, con, [
+        ("de", "country", "Deutschland", "DE", None, None, 8, 50, 1.0),
+        ("a", "locality", "Alsfeld", "DE", "town", None, 8, 50, 0.4),
+        ("v", "locality", "Altenburg", "DE", "village", None, 8.1, 50.1, None),
+    ], extra=""", CASE WHEN id = 'v' THEN [[{'division_id': 'de'}, {'division_id': 'a'}, {'division_id': 'v'}]]
+        END AS hierarchies""")  # fmt: skip
+    text = path.with_name("d.parquet")
+    con.execute(f"CREATE TABLE d AS SELECT * REPLACE ({{'primary': names.primary, 'common': "
+                f"MAP {{'en': 'English ' || names.primary}}}} AS names) FROM '{text}'")  # fmt: skip
+    write(con, text, "FROM d")
+    build(path, tmp_path / "out", "pelias")
+    records = map(json.loads, (tmp_path / "out" / "wof.extract").read_text().splitlines())
+    english = {r["wof:name"]: r.get("name:eng_x_preferred") for r in records}
+    assert english == {
+        "Deutschland": ["English Deutschland"], "Alsfeld": None, "Altenburg": ["English Altenburg"],
+    }  # fmt: skip
+
+
 def test_pelias_uses_the_hierarchy_a_division_declares(tmp_path, con):
     # The hamlet lies outside its village's polygon, and both are localities. Location
     # alone could not connect them; the declared hierarchy does.
@@ -486,3 +523,336 @@ def test_address_names_get_ordinary_capitals(tmp_path, con):
         "none": "Puebla", "code": "Canelones", "clean": "EMS T34C Lane",
     }  # fmt: skip
     assert found["it"]["city"] == "Roma"
+
+
+def test_a_town_with_an_area_keeps_its_point(tmp_path, con):
+    box = "ST_GeomFromText('POLYGON((9 47, 10 47, 10 48, 9 48, 9 47))')"
+    write(con, tmp_path / "d.parquet", """SELECT * FROM (VALUES
+        ('in', 'locality', 'town', {'primary': 'Stadt'}, 'Q1', ST_Point(9.2, 47.3)),
+        ('out', 'locality', 'city', {'primary': 'Insel'}, NULL, ST_Point(11.0, 47.5)))
+        t(id, subtype, class, names, wikidata, geometry)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype,
+        names, {box} AS geometry FROM '{tmp_path / "d.parquet"}'""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")),
+          tmp_path / "out")  # fmt: skip
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        found = sorted((json.loads(r["extratags"])["overture:id"], r["osm_type"], r["class"], r["type"],
+                        json.loads(r["extratags"]).get("place")) for r in csv.DictReader(f))  # fmt: skip
+    # Nominatim links the boundary to the node of the same kind of place inside it, as it does
+    # for OSM. A point outside the area could not be linked, so it is left out.
+    assert found == [
+        ("in", "N", "place", "town", None),
+        ("in", "R", "boundary", "administrative", "town"),
+        ("out", "R", "boundary", "administrative", "city"),
+    ]
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        node = next(r for r in csv.DictReader(f) if r["osm_type"] == "N")
+    assert con.execute(f"SELECT ST_AsText(ST_GeomFromHEXWKB('{node['geometry']}'))").fetchone()[0] == (
+        "POINT (9.2 47.3)")  # fmt: skip
+
+
+def test_nominatim_links_a_city_to_its_county_and_makes_districts_suburbs(tmp_path, con):
+    # As in Germany: the city Köln is a point, its area the county Köln with the same wikidata
+    # id, and the district Innenstadt is typed as a town with an area of its own.
+    county = "ST_GeomFromText('POLYGON((6.8 50.8, 7.1 50.8, 7.1 51.1, 6.8 51.1, 6.8 50.8))')"
+    district = (
+        "ST_GeomFromText('POLYGON((6.93 50.92, 6.97 50.92, 6.97 50.96, 6.93 50.96, 6.93 50.92))')"
+    )
+    write(con, tmp_path / "d.parquet", """SELECT id, subtype, class, {'primary': name} AS names, wikidata,
+        'DE' AS country, ST_Point(x, y) AS geometry FROM (VALUES
+        ('k', 'locality', 'city', 'Köln', 'Q365', 6.95, 50.94),
+        ('kc', 'county', NULL, 'Köln', 'Q365', 6.90, 50.90),
+        ('i', 'locality', NULL, 'Innenstadt', 'Q446857', 6.95, 50.94))
+        t(id, subtype, class, name, wikidata, x, y)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        CASE id WHEN 'kc' THEN {county} ELSE {district} END AS geometry
+        FROM '{tmp_path / "d.parquet"}' WHERE id <> 'k'""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")),
+          tmp_path / "out")  # fmt: skip
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        found = sorted((json.loads(r["extratags"])["overture:id"], r["osm_type"], r["type"],
+                        json.loads(r["extratags"]).get("place")) for r in csv.DictReader(f))  # fmt: skip
+    # The county gets no node and names no kind of place, so Nominatim links it to the city's
+    # node by wikidata, and the city is found at its centre. Innenstadt is a suburb, not the town.
+    assert found == [
+        ("i", "N", "suburb", None),
+        ("i", "R", "administrative", "suburb"),
+        ("k", "N", "city", None),
+        ("kc", "R", "administrative", None),
+    ]
+
+
+def test_nominatim_gives_a_district_no_name_that_is_only_its_city(tmp_path, con):
+    # Nominatim indexes "Augsburg (district)" as "Augsburg" too, as good a match as the city.
+    square = "ST_GeomFromText('POLYGON((10 48, 11 48, 11 49, 10 49, 10 48))')"
+    write(con, tmp_path / "d.parquet", """SELECT id, subtype, class,
+        {'primary': name, 'common': MAP {'en': english}} AS names, wikidata, 'DE' AS country,
+        ST_Point(10.5, 48.5) AS geometry FROM (VALUES
+        ('land', 'county', NULL, 'Landkreis Augsburg', 'Augsburg (district)', 'Q10414'),
+        ('town', 'locality', 'town', 'Verden (Aller)', 'Verden (Aller)', 'Q1'),
+        ('halle', 'locality', 'city', 'Halle (Saale)', 'Halle (Saale)', 'Q2814'),
+        ('halle-area', 'county', NULL, 'Halle', 'Halle (Saale)', 'Q2814'),
+        ('city', 'locality', 'city', 'Augsburg', 'Augsburg', 'Q2749'),
+        ('moor', 'county', NULL, 'Landkreis Ammerland', 'Ammerland (district)', 'Q5881'),
+        ('hamlet', 'locality', 'village', 'Ammerland', 'Ammerland', 'Q3'),
+        ('fuerth', 'locality', 'city', 'Fürth', 'Fürth', 'Q117336700'),
+        ('fuerth-area', 'county', NULL, 'Fürth', 'Fürth', 'Q3075'))
+        t(id, subtype, class, name, english, wikidata)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        {square} AS geometry FROM '{tmp_path / "d.parquet"}' WHERE subtype = 'county'""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")),
+          tmp_path / "out")  # fmt: skip
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        read = [
+            (json.loads(r["extratags"]), r["osm_type"], json.loads(r["name"]))
+            for r in csv.DictReader(f)
+        ]
+    found = {(extra["overture:id"], kind): name for extra, kind, name in read}
+    # The district keeps the words, on its area and on its point. A town keeps its brackets,
+    # and so does the county that is a city's own area.
+    for kind in "NR":
+        assert found["land", kind]["name"] == "Landkreis Augsburg"
+        assert found["land", kind]["name:en"] == "Augsburg district"
+    # Ammerland is no town's name but a village's, so the district keeps it.
+    assert found["moor", "R"]["name:en"] == "Ammerland (district)"
+    assert found["town", "N"]["name"] == found["town", "N"]["name:en"] == "Verden (Aller)"
+    assert found["halle", "N"]["name:en"] == found["halle-area", "R"]["name:en"] == "Halle (Saale)"
+    # Fürth and its area have different wikidata ids. The area gets no point of its own, and
+    # names the city's kind of place and no id, so that Nominatim links the two by name.
+    places = {(extra["overture:id"], kind): extra.get("place") for extra, kind, _ in read}
+    assert places["fuerth-area", "R"] == "city" and ("fuerth-area", "N") not in places
+    assert [e.get("wikidata") for e, kind, _ in read if e["overture:id"] == "fuerth-area"] == [None]
+    assert places["halle-area", "R"] is None and places["land", "R"] == "county"
+
+
+def test_a_town_gets_the_postcode_its_addresses_use(tmp_path, con):
+    write(con, tmp_path / "d.parquet", """SELECT id, 'locality' AS subtype, {'primary': name} AS names,
+        'FR' AS country, ST_Point(x, 45.0) AS geometry FROM (VALUES
+        ('one', 'Arras', 5.0), ('far', 'Arras', 9.0), ('many', 'Toulouse', 6.0)) t(id, name, x)""")  # fmt: skip
+    # Arras: 9 of 10 addresses use 62000. Toulouse: no postcode is used by most of them. The
+    # other Arras is 4 degrees away, so it counts none of these.
+    write(con, tmp_path / "a.parquet", """SELECT town || i AS id, '1' AS number, 'Rue' AS street,
+        CASE WHEN town = 'Toulouse' THEN '3' || (i % 3) || '000' WHEN i = 0 THEN '62001'
+             ELSE '62000' END AS postcode, town AS postal_city, 'FR' AS country,
+        ST_Point(CASE town WHEN 'Arras' THEN 5.01 ELSE 6.01 END, 45.0) AS geometry
+        FROM range(10) r(i), (VALUES ('Arras'), ('Toulouse')) t(town)""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "address", "a.parquet"))
+    build(cfg, tmp_path / "nom")
+    found = {k: json.loads(v["address"]).get("postcode") for k, v in rows(tmp_path / "nom").items()}
+    assert (found["one"], found["far"], found["many"]) == ("62000", None, None)
+    build(cfg, tmp_path / "pel", "pelias")
+    with open(tmp_path / "pel" / "pelias.csv", newline="") as f:
+        towns = {r["id"]: r["postcode"] for r in csv.DictReader(f) if r["layer"] == "locality"}
+    assert sorted(towns.values()) == ["", "", "62000"]
+
+
+def test_pelias_gives_a_city_its_county_area_and_makes_districts_boroughs(tmp_path, con):
+    # As in Germany: the town Köln is a point, its area is the county Köln with the same
+    # wikidata id, and the district Innenstadt is typed as a town with an area of its own.
+    county = "ST_GeomFromText('POLYGON((6.8 50.8, 7.1 50.8, 7.1 51.1, 6.8 51.1, 6.8 50.8))')"
+    district = (
+        "ST_GeomFromText('POLYGON((6.93 50.92, 6.97 50.92, 6.97 50.96, 6.93 50.96, 6.93 50.92))')"
+    )
+    village = "ST_GeomFromText('POLYGON((8 50, 8.1 50, 8.1 50.1, 8 50.1, 8 50))')"
+    # A Verbandsgemeinde is typed as a town too, but the villages in it are real towns.
+    group = "ST_GeomFromText('POLYGON((7.9 49.9, 8.2 49.9, 8.2 50.2, 7.9 50.2, 7.9 49.9))')"
+    write(con, tmp_path / "d.parquet", """SELECT id, subtype, {'primary': name} AS names, wikidata,
+        'DE' AS country, ST_Point(x, y) AS geometry FROM (VALUES
+        ('k', 'locality', 'Köln', 'Q365', 6.95, 50.94), ('kc', 'county', 'Köln', 'Q365', 6.95, 50.94),
+        ('i', 'locality', 'Innenstadt', 'Q446857', 6.95, 50.94),
+        ('v', 'locality', 'Dorf', NULL, 8.05, 50.05), ('g', 'locality', 'Land', NULL, 8.15, 50.15))
+        t(id, subtype, name, wikidata, x, y)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        CASE id WHEN 'kc' THEN {county} WHEN 'i' THEN {district} WHEN 'v' THEN {village}
+                ELSE {group} END AS geometry
+        FROM '{tmp_path / "d.parquet"}' WHERE id <> 'k'""")  # fmt: skip
+    write(con, tmp_path / "a.parquet", """SELECT id, '1' AS number, 'Weg' AS street, town AS postal_city,
+        'DE' AS country, ST_Point(x, y) AS geometry FROM (VALUES
+        ('a', 'Köln', 6.95, 50.94), ('b', NULL, 6.85, 50.85), ('c', NULL, 8.05, 50.05)) t(id, town, x, y)""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet"),
+                 ("m", "address", "a.parquet"))  # fmt: skip
+    build(cfg, tmp_path / "out", "pelias")
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        found = {r["id"]: r for r in csv.DictReader(f)}
+
+    def parents(key):
+        return {k: [p["name"] for p in v] for k, v in json.loads(found[key]["parent_json"]).items()}
+
+    by_overture_id = {json.loads(r["addendum_json_overture"])["id"]: r for r in found.values()}
+    assert by_overture_id["i"]["layer"] == "borough"
+    assert by_overture_id["v"]["layer"] == "locality"
+    assert parents("a")["locality"] == ["Köln"] and parents("a")["borough"] == ["Innenstadt"]
+    # Outside the district, and naming no town, it is still in Köln.
+    assert parents("b")["locality"] == ["Köln"] and "borough" not in parents("b")
+    # Dorf stays a town, and the smaller of the two towns around the address is its town.
+    assert by_overture_id["g"]["layer"] == "locality" and parents("c")["locality"] == ["Dorf"]
+    db = sqlite3.connect(tmp_path / "out" / "sqlite" / "whosonfirst-data-overture.db")
+    names = {r[0] for r in db.execute("SELECT name FROM spr WHERE placetype = 'locality'")}
+    assert names == {"Köln", "Dorf", "Land"}
+
+
+def test_pelias_takes_french_arrondissements_for_what_they_are(tmp_path, con):
+    # Overture's French localadmin is the arrondissement: Cambrai's holds Cambrai and Honnecourt.
+    arr = "ST_GeomFromText('POLYGON((3 50, 3.4 50, 3.4 50.4, 3 50.4, 3 50))')"
+    dep = "ST_GeomFromText('POLYGON((2 49, 4 49, 4 51, 2 51, 2 49))')"
+    write(con, tmp_path / "d.parquet", """SELECT id, subtype, {'primary': name} AS names, country,
+        ST_Point(x, 50.1) AS geometry
+        FROM (VALUES ('arr', 'localadmin', 'Cambrai', 'FR', 3.2), ('h', 'locality', 'Honnecourt', 'FR', 3.1),
+                     ('nord', 'county', 'Nord', 'FR', 3.3),
+                     ('vaduz', 'localadmin', 'Vaduz', 'LI', 9.5)) t(id, subtype, name, country, x)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        country, CASE id WHEN 'arr' THEN {arr} WHEN 'nord' THEN {dep} ELSE ST_Buffer(geometry, 0.02) END
+        AS geometry
+        FROM '{tmp_path / "d.parquet"}'""")  # fmt: skip
+    write(con, tmp_path / "a.parquet", """SELECT 'a' AS id, '14' AS number, 'Rue Neuve' AS street,
+        'FR' AS country, ST_Point(3.1, 50.1) AS geometry""")  # fmt: skip
+    cfg = config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet"),
+                 ("m", "address", "a.parquet"))  # fmt: skip
+    build(cfg, tmp_path / "out", "pelias")
+    with open(tmp_path / "out" / "pelias.csv", newline="") as f:
+        found = {json.loads(r["addendum_json_overture"])["id"]: r for r in csv.DictReader(f)}
+    assert found["arr"]["layer"] == "county" and found["vaduz"]["layer"] == "localadmin"
+    # The address's county is the département; Pelias never compares "Cambrai" with it.
+    parents = json.loads(found["a"]["parent_json"])
+    assert [p["name"] for p in parents["county"]] == ["Nord"]
+    assert "localadmin" not in parents and "macrocounty" not in parents
+    assert parents["locality"][0]["name"] == "Honnecourt"
+
+
+SQUARE = "ST_MakeEnvelope({0}, {1}, {0} + {2}, {1} + {2})"
+
+
+def pelias_rows(tmp_path, con, divisions, extra="", **others):
+    """Build Pelias from (id, subtype, name, country, class, population, x, y, size) divisions.
+    A size of null makes a division without an area."""
+    values = ", ".join(str(d).replace("None", "NULL") for d in divisions)
+    write(con, tmp_path / "d.parquet", f"""SELECT id, subtype, {{'primary': name}} AS names, country, class,
+        population::INT AS population, ST_Point(x + coalesce(size, 0) / 2, y + coalesce(size, 0) / 2)
+        AS geometry, x, y, size {extra}
+        FROM (VALUES {values}) t(id, subtype, name, country, class, population, x, y, size)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names,
+        country, {SQUARE.format("x", "y", "size")} AS geometry
+        FROM '{tmp_path / "d.parquet"}' WHERE size IS NOT NULL""")  # fmt: skip
+    sources = [("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")]
+    for kind, query in others.items():
+        write(con, tmp_path / f"{kind}.parquet", query)
+        sources.append(("m", kind, f"{kind}.parquet"))
+    path = config(tmp_path, *sources)
+    return path
+
+
+def built(tmp_path, path, out="out"):
+    build(path, tmp_path / out, "pelias")
+    with open(tmp_path / out / "pelias.csv", newline="") as f:
+        return {json.loads(r["addendum_json_overture"])["id"]: r for r in csv.DictReader(f)}
+
+
+def test_pelias_takes_the_smaller_town_only_where_towns_form_associations(tmp_path, con):
+    # A German village in its Verbandsgemeinde, and a former French commune in the merged one.
+    path = pelias_rows(tmp_path, con, [
+        ("vg", "locality", "Land", "DE", None, None, 8, 50, 0.4),
+        ("dorf", "locality", "Dorf", "DE", None, None, 8, 50, 0.1),
+        ("merged", "locality", "Le Malesherbois", "FR", None, None, 2, 48, 0.4),
+        ("former", "locality", "Malesherbes", "FR", None, None, 2, 48, 0.1),
+    ], address="""SELECT * FROM (VALUES ('de', 'DE', ST_Point(8.05, 50.05)), ('fr', 'FR', ST_Point(2.05, 48.05)))
+        t(id, country, geometry), (SELECT '1' AS number, 'Weg' AS street)""")  # fmt: skip
+
+    def town(out, key):
+        return json.loads(built(tmp_path, path, out)[key]["parent_json"])["locality"][0]["name"]
+
+    assert (town("a", "de"), town("a", "fr")) == ("Dorf", "Le Malesherbois")
+    path.write_text(path.read_text() + '[pelias]\nsmallest_town = ["FR"]\n')
+    assert (town("b", "de"), town("b", "fr")) == ("Land", "Malesherbes")
+
+
+def test_pelias_puts_a_town_before_a_district_of_the_same_name(tmp_path, con):
+    # Pelias ranks every borough above towns of under 500,000 people.
+    path = pelias_rows(tmp_path, con, [
+        ("s", "locality", "Stuttgart", "DE", "city", 613392, 9, 48, 0.4),
+        ("s-m", "locality", "Münster", "DE", None, None, 9.0, 48, 0.1),
+        ("s-w", "locality", "Wangen", "DE", None, None, 9.1, 48, 0.1),
+        ("s-o", "locality", "Stuttgart-Ost", "DE", None, None, 9.2, 48, 0.1),
+        ("s-b", "locality", "Botnang", "DE", None, 12000, 9.3, 48, 0.1),
+        ("m", "locality", "Münster", "DE", "city", 314332, 7, 51, 0.3),
+        ("w", "locality", "Wangen", "DE", "town", None, 10, 47, 0.1),
+        ("b", "locality", "Botnang", "DE", "village", 300, 11, 47, 0.1),
+        ("o2", "locality", "Stuttgart-Ost", "DE", "village", 4999, 12, 47, 0.1),
+        ("o", "locality", "Stuttgart-Ost", "FR", "town", 9000, 3, 47, 0.1),
+    ])  # fmt: skip
+    layers = {k: r["layer"] for k, r in built(tmp_path, path).items()}
+    # A larger town, a town without a population; a town in another country, a smaller village.
+    assert layers["s-m"] == layers["s-w"] == "neighbourhood"
+    assert layers["s-o"] == layers["s-b"] == "borough"
+    assert all(layers[k] == "locality" for k in ("s", "m", "w", "b", "o", "o2"))
+
+
+def test_pelias_never_makes_a_district_the_parent_of_its_city(tmp_path, con):
+    # Overture lists the district a city's point lies in among the city's own ancestors.
+    path = pelias_rows(tmp_path, con, [
+        ("mc", "county", "Münster", "DE", None, None, 7, 51, 0.4),
+        ("mm", "locality", "Münster-Mitte", "DE", None, None, 7.1, 51.1, 0.1),
+        ("m", "locality", "Münster", "DE", "city", 314332, 7.15, 51.15, None),
+    ], extra=""", CASE WHEN id <> 'mm' THEN 'Q2742' END AS wikidata, CASE id
+        WHEN 'm' THEN [[{'division_id': 'mc'}, {'division_id': 'mm'}, {'division_id': 'm'}]]
+        WHEN 'mm' THEN [[{'division_id': 'mc'}, {'division_id': 'mm'}]] END AS hierarchies""")  # fmt: skip
+    found = built(tmp_path, path)
+    assert found["mm"]["layer"] == "borough" and found["m"]["layer"] == "locality"
+    assert set(json.loads(found["m"]["parent_json"])) == {"county"}
+
+
+def test_pelias_gives_a_street_the_one_postcode_its_addresses_share(tmp_path, con):
+    path = pelias_rows(tmp_path, con, [
+        ("a", "locality", "Adorf", "DE", None, None, 8, 50, 0.1),
+        ("b", "locality", "Bedorf", "DE", None, None, 9, 50, 0.1),
+    ], segment="""SELECT id, {'primary': name} AS names, 'road' AS subtype, 'residential' AS class,
+        ST_MakeLine(ST_Point(x, 50.05), ST_Point(x + 0.001, 50.05)) AS geometry
+        FROM (VALUES ('one', 'Haupt-Straße', 8.05), ('two', 'Ringweg', 8.05), ('other', 'Ringweg', 9.05),
+                     ('none', 'Feldweg', 8.05)) t(id, name, x)""",
+        address="""SELECT row_number() OVER ()::VARCHAR AS id, '1' AS number, street, postcode, 'DE' AS country,
+        ST_Point(x, 50.05) AS geometry
+        FROM (VALUES ('Hauptstraße', '11111', 8.05), ('Haupt-Straße', '11111', 8.05), ('Haupt-Straße', NULL, 8.05),
+                     ('Ringweg', '11111', 8.05), ('Ringweg', '11112', 8.05), ('Ringweg', '22222', 9.05),
+                     ('Feldweg', NULL, 8.05)) t(street, postcode, x)""")  # fmt: skip
+    found = built(tmp_path, path)
+    assert {k: found[k]["postcode"] for k in ("one", "two", "other", "none")} == {
+        "one": "11111", "two": "", "other": "22222", "none": "",
+    }  # fmt: skip
+
+
+def test_pelias_finds_german_stations_as_people_type_them(tmp_path, con):
+    path = pelias_rows(tmp_path, con, [
+        ("de", "country", "Deutschland", "DE", None, None, 5, 47, 5.0),
+        ("b", "locality", "Bamberg", "DE", None, None, 7, 50, 0.5),
+        ("fr", "country", "France", "FR", None, None, 0, 47, 3.0),
+    ], infrastructure="""SELECT id, {'primary': name} AS names, 'transit' AS subtype, class,
+        ST_Point(x, 50.0 + x / 1000) AS geometry FROM (VALUES
+        ('hbf', 'Dortmund Hbf', 'railway_station', 7.1), ('town', 'Bamberg', 'railway_station', 7.2),
+        ('bare', 'Hauptbahnhof', 'railway_station', 7.3), ('halt', 'Bamberg Süd', 'railway_halt', 7.4),
+        ('bf', 'Bf. Deutz', 'railway_station', 7.45), ('ost', 'Berlin Ostbahnhof', 'railway_station', 7.47), ('bus', 'Bahnhof', 'bus_stop', 7.46),
+        ('lyon', 'Gare de Lyon', 'railway_station', 1.0)) t(id, name, class, x)""")  # fmt: skip
+    records = built(tmp_path, path)
+    found = {
+        k: (r["name"], json.loads(r["name_json"] or "[]"), r["street"], r["popularity"])
+        for k, r in records.items()
+    }
+    # Pelias looks for "Süd" of "Bahnhof Bamberg Süd" only among the areas, and shows the first.
+    towns = {
+        k: [t["name"] for t in json.loads(records[k]["parent_json"] or "{}").get("locality", [])]
+        for k in ("hbf", "town", "bare", "halt", "bus", "lyon")
+    }
+    assert towns == {"hbf": ["Bamberg", "Dortmund"], "town": ["Bamberg"], "bare": ["Bamberg"],
+                     "halt": ["Bamberg", "Bamberg Süd"], "bus": ["Bamberg"], "lyon": []}  # fmt: skip
+    assert found["hbf"] == (
+        "Dortmund Hbf",
+        ["Dortmund Hauptbahnhof"],
+        "Hauptbahnhof",
+        "1000",
+    )
+    assert found["town"] == ("Bamberg", ["Bahnhof Bamberg"], "Bahnhof", "2000")
+    name, others, street, _ = found["bare"]
+    assert name == "Hauptbahnhof" and street == "Hauptbahnhof"
+    assert sorted(others) == ["Bamberg Hauptbahnhof", "Bamberg Hbf"]
+    assert found["halt"] == ("Bamberg Süd", ["Bahnhof Bamberg Süd"], "Bahnhof", "500")
+    assert found["bf"] == ("Bf. Deutz", ["Bahnhof Deutz"], "Bahnhof", "1000")
+    assert found["ost"] == ("Berlin Ostbahnhof", [], "Ostbahnhof", "1000")
+    assert found["bus"] == ("Bahnhof", [], "", "1000") and found["lyon"][1:3] == ([], "")

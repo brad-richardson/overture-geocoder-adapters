@@ -34,6 +34,20 @@ DEFAULT_LAYERS = {
     "localadmin": "localadmin", "locality": "locality", "borough": "borough",
     "macrohood": "neighbourhood", "neighborhood": "neighbourhood", "microhood": "neighbourhood",
 }  # fmt: skip
+# Where a country's Overture subtypes mean something else. A config's own layers for the
+# country are added to these.
+# - France's 320 localadmin divisions are arrondissements, which hold dozens of communes,
+#   not communes. As localadmin, Pelias takes "Cambrai" in "14 rue Neuve, Cambrai" to mean
+#   the arrondissement too, and answers with the 14 rue Neuve of a village near Cambrai.
+#   Pelias matches a named town against a record's locality, localadmin and macrocounty, and
+#   against its county only when no town matched. As county they stay searchable on their
+#   own, and records keep the département as their county.
+COUNTRY_LAYERS = {"FR": {"localadmin": "county"}}
+# Countries where a record inside two towns belongs to the smaller. German municipalities can
+# belong to an association (Verbandsgemeinde, VGem) that Overture types as a town as well, but
+# the municipality is the town. Elsewhere the larger is: in France the smaller one is a former
+# commune, merged into the one around it.
+SMALLEST_TOWN = ["DE"]
 
 
 class SchemaError(ValueError):
@@ -344,6 +358,7 @@ def _write_nominatim(con, config: dict, out: Path, base: Path) -> dict:
     _per_country(con, "admin_level", "level", DEFAULT_LEVELS, config.get("admin_levels", {}))
     _load_phrases(con, config, base)
     con.execute("ALTER TABLE admin_level ALTER level TYPE INT")
+    con.execute(_sql("division_shape.sql"))
     con.execute(_sql("nominatim.sql"))
     rehashed = _assign_ids(con)
     con.execute(
@@ -392,16 +407,36 @@ def _write_wof_sqlite(con, path: Path) -> None:
             db.executemany("INSERT INTO spr VALUES (?, ?, ?, ?, ?, 0, 0)", [r[:5] for r in batch])
 
 
+# The ISO 639-3 codes Pelias names languages by.
+ISO_639_3 = {"en": "eng", "de": "deu", "fr": "fra", "it": "ita", "es": "spa", "pt": "por",
+             "nl": "nld", "pl": "pol", "cs": "ces", "da": "dan", "sv": "swe", "nb": "nob",
+             "fi": "fin", "ru": "rus", "uk": "ukr", "ja": "jpn", "zh": "zho", "ko": "kor",
+             "ar": "ara", "tr": "tur", "el": "ell", "hu": "hun", "ro": "ron"}  # fmt: skip
+
+
 def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
     options = config.get("pelias", {})
-    layers = options.get("layers", {})
+    layers = {c.upper(): dict(m) for c, m in COUNTRY_LAYERS.items()}
+    for country, mapping in options.get("layers", {}).items():
+        layers.setdefault(country.upper(), {}).update(mapping)
     _per_country(con, "pelias_layer", "layer", DEFAULT_LAYERS, layers)
+    con.execute("CREATE TABLE smallest_town (country VARCHAR)")
+    for country in options.get("smallest_town", SMALLEST_TOWN):
+        con.execute("INSERT INTO smallest_town VALUES (lower(?))", [country])
     con.execute(f"CREATE MACRO int_id(key) AS {_hash_sql('key')}")
-    con.execute(_sql("hierarchy.sql"))
-    con.execute(_sql("pelias.sql"))
     languages = [x.lower() for x in options.get("languages", ["en", "de", "fr", "it"])]
     if bad := [x for x in languages if not re.fullmatch("[a-z]{2}", x)]:
         raise SchemaError(f"pelias.languages must be two-letter codes: {bad}")
+    # Pelias labels a result in the language asked for from these Who's On First names.
+    # A null value drops out when merged into the record.
+    preferred = ", ".join(
+        [f"'name:{ISO_639_3[x]}_x_preferred': CASE WHEN n['name:{x}'] IS NOT NULL THEN [n['name:{x}']] END"
+         for x in languages if x in ISO_639_3] or ["'_': NULL"]
+    )  # fmt: skip
+    con.execute(f"CREATE MACRO preferred_names(n) AS to_json({{{preferred}}})")
+    con.execute(_sql("division_shape.sql"))
+    con.execute(_sql("hierarchy.sql"))
+    con.execute(_sql("pelias.sql"))
     names = ", ".join(f"names['name:{x}'] AS name_{x}" for x in languages)
     con.execute(
         f"""COPY (
@@ -415,13 +450,14 @@ def _write_pelias(con, config: dict, out: Path, base: Path) -> dict:
                    -- Pelias finds a postcode by looking for it among the record's own parents.
                    CASE feature_type WHEN 'postcode' THEN json_merge_patch(coalesce(p.json, '{{}}'), to_json(
                        {{'postalcode': [{{'id': pelias_rows.id, 'name': postcode, 'source': source}}]}}))
-                   ELSE p.json END AS parent_json,
+                   ELSE coalesce(st.parent_json, p.json) END AS parent_json,
                    to_json({{'id': pelias_rows.id, 'type': feature_type}}) AS addendum_json_overture
             FROM pelias_rows
             LEFT JOIN record_key k USING (feature_type, id)
             LEFT JOIN (SELECT divisions, town_id, to_json(parents) AS json FROM parents) p
                    ON p.divisions IS NOT DISTINCT FROM k.divisions
                   AND p.town_id IS NOT DISTINCT FROM k.town_id
+            LEFT JOIN (SELECT id AS station_id, parent_json FROM station) st ON station_id = pelias_rows.id
         ) TO {_quote(str(out / "pelias.csv"))} (HEADER)"""
     )
     con.execute(

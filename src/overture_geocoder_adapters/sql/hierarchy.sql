@@ -6,14 +6,18 @@
 --   geo_member(feature_type, id, divisions)  one row per record
 --   geo_division_set(divisions, num)         one row per distinct set, unnested
 
--- Position in the Overture hierarchy, largest first.
-CREATE OR REPLACE MACRO subtype_rank(s) AS list_position(
-    ['country', 'dependency', 'macroregion', 'region', 'macrocounty', 'county', 'localadmin',
-     'locality', 'borough', 'macrohood', 'neighborhood', 'microhood'], s);
+-- subtype_rank and division_shape come from division_shape.sql.
 
+-- Numbered largest kind first, and within a kind smallest area first. Where two towns contain a
+-- record, the first is its town. That is the larger one, as when French communes merge and the
+-- former ones stay in the data, except in the countries of smallest_town (see loader.py), where
+-- towns belong to associations that are typed as towns too.
 CREATE OR REPLACE TABLE division_num AS
-SELECT row_number() OVER (ORDER BY subtype_rank(subtype), id)::INT AS num, id, is_area
-FROM geo_division;
+SELECT row_number() OVER (
+           ORDER BY subtype_rank(s.subtype),
+                    CASE WHEN s.subtype = 'locality' AND t.country IS NULL THEN -ST_Area(s.geometry)
+                         ELSE ST_Area(s.geometry) END, s.id)::INT AS num, s.id, s.is_area
+FROM division_shape s JOIN geo_division d USING (id) LEFT JOIN smallest_town t ON t.country = d.country;
 
 -- Cut areas into 0.05 degree tiles so each point is only tested against the
 -- small pieces in its own tile, and not at all where a piece fills the tile.
@@ -23,7 +27,7 @@ CREATE OR REPLACE MACRO tile_box(x, y) AS
 
 CREATE OR REPLACE TABLE area_tile AS
 WITH area AS (
-    SELECT n.num, d.geometry AS g FROM geo_division d JOIN division_num n USING (id) WHERE d.is_area
+    SELECT n.num, d.geometry AS g FROM division_shape d JOIN division_num n USING (id) WHERE d.is_area
 ),
 strip AS (  -- cut into columns first; large polygons get cheap quickly
     SELECT num, x, ST_Intersection(g, ST_MakeEnvelope(x / 20.0, ST_YMin(g) - 1, (x + 1) / 20.0, ST_YMax(g) + 1)) AS g
@@ -54,16 +58,21 @@ WITH hit AS (
 -- Found by location, a division's parents must be of a larger kind than itself.
 SELECT h.feature_type, h.id, list(h.num ORDER BY h.num) AS divisions
 FROM hit h
-LEFT JOIN geo_division self ON h.feature_type = 'division' AND self.id = h.id
+LEFT JOIN division_shape self ON h.feature_type = 'division' AND self.id = h.id
 LEFT JOIN division_num n ON h.feature_type = 'division' AND n.num = h.num
-LEFT JOIN geo_division parent ON parent.id = n.id
+LEFT JOIN division_shape parent ON parent.id = n.id
 WHERE self.id IS NULL OR subtype_rank(parent.subtype) < subtype_rank(self.subtype)
 GROUP BY ALL
 UNION ALL
--- Most divisions name their own ancestors, so nothing needs to be worked out.
+-- Most divisions name their own ancestors, so nothing needs to be worked out. Except that a
+-- German city, being a point, names the district it lies in ("Münster-Mitte" for Münster): a
+-- smaller kind is never a parent.
 SELECT 'division', d.id, list(n.num ORDER BY n.num)
 FROM (SELECT id, unnest(ancestors) AS parent_id FROM geo_division) d
 JOIN division_num n ON n.id = d.parent_id
+JOIN division_shape self ON self.id = d.id
+JOIN division_shape parent ON parent.id = d.parent_id
+WHERE subtype_rank(parent.subtype) <= subtype_rank(self.subtype)
 GROUP BY ALL;
 
 CREATE OR REPLACE TABLE geo_division_set AS

@@ -2,6 +2,10 @@
 
 Usage: uv run python examples/fetch.py NL [RELEASE]
 
+Several codes, comma-separated, are fetched together into the first one's folder. France's
+overseas départements need this: their addresses say FR, but their divisions are dependencies
+with their own codes, outside France's country area (FR,RE,GP,MQ,GF,YT).
+
 Files that are already there are kept. Delete them to fetch another release.
 """
 
@@ -11,7 +15,9 @@ from pathlib import Path
 
 import duckdb
 
-cc = sys.argv[1].upper()
+codes = sys.argv[1].upper().split(",")
+cc = codes[0]
+countries = ", ".join(f"'{c}'" for c in codes)
 release = sys.argv[2] if len(sys.argv) > 2 else "2026-11-18.0"
 out = Path("data") / cc.lower()
 out.mkdir(parents=True, exist_ok=True)
@@ -26,23 +32,26 @@ def fetch(ftype: str, theme: str, where: str) -> None:
     if target.exists():
         print(f"{ftype:<14}{'kept':>12}", flush=True)
         return
+    part = target.with_suffix(".part")  # renamed when complete, so a stopped run is not kept
     con.execute(
         f"""COPY (SELECT * FROM read_parquet(
             's3://overturemaps-us-west-2/release/{release}/theme={theme}/type={ftype}/*') f
-            WHERE {where}) TO '{target}' (COMPRESSION zstd)"""
+            WHERE {where}) TO '{part}' (FORMAT parquet, COMPRESSION zstd)"""
     )
-    n = con.execute(f"SELECT count(*) FROM '{target}'").fetchone()[0]
+    n = con.execute(f"SELECT count(*) FROM read_parquet('{part}')").fetchone()[0]
     print(f"{ftype:<14}{n:>12,}  {time.time() - start:.0f}s", flush=True)
-    if not n:
-        target.unlink()  # Overture has no addresses for many countries: leave that source out
+    if n:
+        part.rename(target)
+    else:
+        part.unlink()  # Overture has no addresses for many countries: leave that source out
 
 
-fetch("division", "divisions", f"country = '{cc}'")
-fetch("division_area", "divisions", f"country = '{cc}'")
+fetch("division", "divisions", f"country IN ({countries})")
+fetch("division_area", "divisions", f"country IN ({countries})")
 con.execute(
     f"""CREATE TABLE area AS SELECT ST_Simplify(geometry, 0.0005) AS g
         FROM (SELECT unnest(ST_Dump(geometry)).geom AS geometry FROM '{out}/division_area.parquet'
-              WHERE subtype = 'country' AND class IS DISTINCT FROM 'maritime')"""
+              WHERE subtype IN ('country', 'dependency') AND class IS DISTINCT FROM 'maritime')"""
 )
 x0, y0, x1, y1 = con.execute(
     "SELECT min(ST_XMin(g)), min(ST_YMin(g)), max(ST_XMax(g)), max(ST_YMax(g)) FROM area"
@@ -51,7 +60,7 @@ inside = (
     f"bbox.xmax >= {x0} AND bbox.xmin <= {x1} AND bbox.ymax >= {y0} AND bbox.ymin <= {y1} "
     "AND EXISTS (SELECT 1 FROM area WHERE ST_Intersects(area.g, f.geometry))"
 )
-fetch("address", "addresses", f"country = '{cc}'")
+fetch("address", "addresses", f"country IN ({countries})")
 fetch("place", "places", inside)
 fetch("segment", "transportation", f"subtype = 'road' AND {inside}")
 for ftype in ("water", "land", "land_use", "infrastructure"):

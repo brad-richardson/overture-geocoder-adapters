@@ -4,12 +4,28 @@ What we would improve next, in rough order. This is a prototype: nothing here is
 
 ## Next
 
-1. **Larger areas.** The largest run so far is Japan in Pelias (22.9M records). Next would be
-   Germany or France, then a continent.
+1. **Larger areas.** Germany and France build in 7 to 16 minutes each (about 37M Nominatim
+   records for France). Memory is not the limit: France's build took 411 s with 24 GB and 525 s
+   with 12 GB, spilling the rest to disk. Importing Germany into Nominatim takes about three hours,
+   as it does from OSM. Next: a continent.
+2. **Comparison with OpenStreetMap.** Run the public
+   [geocoder-tester](https://github.com/geocoders/geocoder-tester) suites against these builds
+   and against a stock Nominatim built from OSM for the same country, so results have a baseline.
+   France and Germany are done ([docs/comparison.md](docs/comparison.md)): Overture leads on French
+   addresses, and the two are about level in Germany (305 and 298 of 408, from 238 before the
+   town centre and city fixes, and 314 in a trial of two later name rules). France has not been imported into Nominatim with those fixes.
+3. **Big cities in Pelias.** In Germany most cities are a town point whose area is a county or
+   region with the same wikidata id, and hundreds of their districts are typed as towns. So Pelias
+   gave Köln's addresses the town "Innenstadt". The adapter now
+   gives such a town that area and makes a town inside a city a borough; France's arrondissements,
+   typed as communes, are now a Pelias `county`, and towns get the postcode their addresses
+   use ([docs/gaps.md](docs/gaps.md#divisions-towns)). Measured: Germany's checks went
+   from 221 to 273 of 408, France's from 6,091 to 6,107 of 8,994
+   (6,160 while addresses still went to former communes).
 
 ## Later
 
-2. **Better ranking.** Overture's confidence and population do not affect Nominatim's ranking.
+4. **Better ranking.** Overture's confidence and population do not affect Nominatim's ranking.
 
 ## Schema upkeep
 

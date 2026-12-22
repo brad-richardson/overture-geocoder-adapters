@@ -214,3 +214,31 @@ best AS (
 SELECT country || '-' || key AS id, mode(source) AS source, country, mode(postcode) AS postcode, key,
        mode(city) AS city,       count(*) AS used_by, ST_Point(median(ST_X(geometry)), median(ST_Y(geometry))) AS geometry
 FROM best GROUP BY country, key;
+
+-- A town's postcode, which Overture's divisions lack: the one its addresses use, when
+-- nearly all of them use it. A city with several postcodes gets none, as in OSM, because
+-- Nominatim passes a town's postcode down to streets that have none of their own.
+-- Addresses name their town, so each counts for the nearest division of that name, a
+-- locality before a larger kind (France's localadmin is the arrondissement). Worked out
+-- once per town name and 0.05 degree cell, not once per address.
+CREATE OR REPLACE TABLE geo_town_postcode AS
+WITH used AS (
+    SELECT lower(city) AS city, country, floor(ST_X(geometry) * 20)::INT AS x,
+           floor(ST_Y(geometry) * 20)::INT AS y, upper(trim(postcode)) AS postcode, count(*) AS n
+    FROM geo_address WHERE city IS NOT NULL AND trim(postcode) <> ''
+    GROUP BY ALL
+),
+town AS (
+    SELECT c.*, d.id
+    FROM (SELECT DISTINCT city, country, x, y, ST_Point((x + 0.5) / 20, (y + 0.5) / 20) AS mid FROM used) c
+    JOIN geo_division d ON lower(d.names['name']) = c.city AND d.country IS NOT DISTINCT FROM c.country
+     AND d.subtype IN ('locality', 'localadmin', 'borough') AND ST_Distance(c.mid, d.label_point) < 0.3
+    QUALIFY row_number() OVER (PARTITION BY c.city, c.country, c.x, c.y
+                               ORDER BY d.subtype <> 'locality', ST_Distance(c.mid, d.label_point), d.id) = 1
+),
+counted AS (
+    SELECT t.id, u.postcode, sum(u.n) AS n, sum(sum(u.n)) OVER (PARTITION BY t.id) AS total
+    FROM used u JOIN town t USING (city, country, x, y) GROUP BY t.id, u.postcode
+)
+SELECT id, postcode FROM counted WHERE n >= 0.8 * total
+QUALIFY row_number() OVER (PARTITION BY id ORDER BY n DESC, postcode) = 1;

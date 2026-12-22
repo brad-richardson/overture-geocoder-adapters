@@ -103,5 +103,5 @@ without separators, and none of the three engines finds "東京都大田区西�
 - A long river or road has one label point, so a river that crosses many towns belongs to only one.
 - Updates: Nominatim and Pelias apply a diff of two builds; Photon has to be imported again, because its
   updates never delete a place.
-- Scale: a planet has not been tried. The largest runs are the Netherlands (both engines) and Japan
-  (Pelias only, 22.9M records).
+- Scale: a planet has not been tried. The largest runs are Germany and France (both engines; France
+  is 33.2M Pelias records), compared with OpenStreetMap in [comparison.md](comparison.md).
