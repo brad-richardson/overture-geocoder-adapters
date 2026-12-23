@@ -625,6 +625,84 @@ def test_nominatim_gives_a_district_no_name_that_is_only_its_city(tmp_path, con)
     assert places["halle-area", "R"] is None and places["land", "R"] == "county"
 
 
+def test_nominatim_names_a_district_as_its_country_does_if_a_town_in_it_has_its_name(tmp_path, con):
+    # Of two places named "Lens" Nominatim gives the larger, so the district hid the town.
+    def square(x):
+        return f"ST_MakeEnvelope({x}, 45, {x} + 1, 46)"
+
+    districts = [
+        # id, name, country, x, official name, English name
+        ("lens", "Lens", "FR", 1, "Arrondissement de Lens", "Lens (district)"),
+        ("agen", "Agen", "FR", 2, "Arrondissement d'Agen", None),
+        ("dax", "Dax", "FR", 3, "Arrondissement de Dax", None),
+        ("nice", "Nice", "FR", 4, None, "Nice"),
+        ("albi", "Albi", "FR", 5, None, "Albi and around"),
+        ("rural", "Rural", "FR", 6, None, None),  # only a hamlet has its name
+        ("a", "Aa", "DE", 7, "Landkreis Aa", None),
+        ("b", "Bb", "DE", 8, "Landkreis Bb", None),
+        ("c", "Cc", "DE", 9, "Landkreis Cc", None),
+        ("d", "Dd", "DE", 10, "Kreisfreie Stadt Dd", None),  # the town's own area, as is Ee's
+        ("e", "Ee", "DE", 11, "Kreisfreie Stadt Ee", None),
+        ("f", "Ff", "DE", 12, None, None),  # the words in Germany do not agree
+        ("g", "Gg", "IT", 13, None, None),  # none known in Italy
+        ("h", "Hh", "IT", 14, "Free City Hh", None),  # the town is called that too
+    ]
+    rows = ", ".join(
+        f"""('{i}', '{n}', '{c}', {x}, {"NULL" if o is None else "'" + o.replace("'", "''") + "'"},
+             {"NULL" if e is None else f"'{e}'"})"""
+        for i, n, c, x, o, e in districts
+    )
+    write(con, tmp_path / "d.parquet", f"""WITH t(id, name, country, x, official, english) AS (VALUES {rows})
+        SELECT id, if(country = 'DE', 'county', 'localadmin') AS subtype, NULL AS class, country, id AS wikidata,
+            {{'primary': name,
+            'common': CASE WHEN english IS NOT NULL THEN MAP {{'en': english}} END, 'rules': CASE WHEN official
+            IS NOT NULL THEN [{{'variant': 'official', 'language': NULL, 'value': official, 'between': NULL}},
+                {{'variant': 'official', 'language': 'pl', 'value': 'Arrondissement ' || name, 'between': NULL}}] END
+            }} AS names, ST_Point(x + 0.5, 45.5) AS geometry FROM t
+        UNION ALL SELECT id || '-town', 'locality', CASE id WHEN 'rural' THEN 'hamlet' ELSE 'town' END, country, id || '-town',
+            {{'primary': name, 'common': MAP {{'en': name}}, 'rules': CASE id WHEN 'h' THEN [{{'variant': 'official',
+                'language': NULL, 'value': official, 'between': NULL}}] END}}, ST_Point(x + 0.4, 45.4) FROM t""")  # fmt: skip
+    areas = " UNION ALL ".join(
+        f"SELECT '{i}-area' AS id, '{i}' AS division_id, '{'county' if c == 'DE' else 'localadmin'}' AS subtype, '{c}' AS country, {square(x)} AS geometry"
+        for i, _, c, x, *_ in districts
+    )
+    # Towns with an area of their own do not take their district's.
+    areas += " UNION ALL ".join(
+        [
+            "",
+            *(
+                f"SELECT '{i}-town-area', '{i}-town', 'locality', 'DE', ST_Buffer(ST_Point({x}.4, 45.4), 0.05)"
+                for i, x in (("a", 7), ("b", 8), ("c", 9), ("f", 12))
+            ),
+        ]
+    )
+    write(con, tmp_path / "da.parquet", f"""SELECT a.*, d.names FROM ({areas}) a
+        JOIN '{tmp_path / "d.parquet"}' d ON d.id = a.division_id""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")),
+          tmp_path / "out")  # fmt: skip
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        read = [(json.loads(r["extratags"])["overture:id"], r["osm_type"], json.loads(r["name"]))
+                for r in csv.DictReader(f)]  # fmt: skip
+    found = {(i, kind): name for i, kind, name in read}
+    for kind in "NR":  # not the Polish "Arrondissement Lens"
+        assert found["lens", kind]["name"] == "Arrondissement de Lens"
+        assert "name:en" not in found["lens", kind]  # "Lens (district)" is found as "Lens" too
+        assert found["agen", kind]["name"] == "Arrondissement d'Agen"
+        assert found["nice", kind] == {"name": "Arrondissement de Nice"}
+        # As its vowel asks, and what is not the town's name stays.
+        assert found["albi", kind] == {
+            "name": "Arrondissement d'Albi",
+            "name:en": "Albi and around",
+        }
+        assert found["rural", kind]["name"] == "Rural"
+        # A district's own official name is known, whatever the others are called.
+        assert found["a", kind]["name"] == "Landkreis Aa"
+        assert found["f", kind]["name"] == "Ff" and found["g", kind]["name"] == "Gg"
+        assert found["h", kind]["name"] == "Hh"
+    assert found["d", "R"]["name"] == "Dd" and ("d", "N") not in found
+    assert found["nice-town", "N"]["name"] == "Nice"
+
+
 def test_a_town_gets_the_postcode_its_addresses_use(tmp_path, con):
     write(con, tmp_path / "d.parquet", """SELECT id, 'locality' AS subtype, {'primary': name} AS names,
         'FR' AS country, ST_Point(x, 45.0) AS geometry FROM (VALUES
