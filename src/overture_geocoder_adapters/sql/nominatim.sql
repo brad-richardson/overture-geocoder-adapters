@@ -39,6 +39,10 @@ FROM (VALUES
     ('infrastructure', 'aeroway', 'aerodrome', ['*'])
 ) AS t(feature_type, tag, value, classes);
 
+-- Two names Nominatim takes for one: Udine's province is "'Udine" in Catalan, with a stray quote.
+CREATE OR REPLACE MACRO plain_name(s) AS
+    trim(regexp_replace(lower(strip_accents(s)), '[[:punct:][:space:]’]+', ' ', 'g'));
+
 -- A district with exactly the name of a town in it: 307 of France's 320 arrondissements, such as
 -- "Toulouse". Nominatim ranks the larger of two equal names first, so the city was never the
 -- first answer. Such a district is called what its country calls it, "Arrondissement de Toulouse",
@@ -99,7 +103,8 @@ called AS (
 SELECT id, new_name, clean(map_concat(
            map_from_entries(list_transform(map_entries(names), lambda e: {'key': e.key, 'value':
                array_to_string(list_filter(string_split(e.value, ';'), lambda v: NOT list_contains(
-                   town_names, regexp_replace(v, '\s*\([^()]+\)\s*$', ''))), ';')})),
+                   list_transform(town_names, lambda t: plain_name(t)),
+                   plain_name(regexp_replace(v, '\s*\([^()]+\)\s*$', '')))), ';')})),
            MAP {'name': new_name})) AS names
 FROM called WHERE NOT list_contains(town_names, new_name);  -- also drops null
 

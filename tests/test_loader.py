@@ -634,7 +634,14 @@ def test_nominatim_names_a_district_as_its_country_does_if_a_town_in_it_has_its_
         # id, name, country, x, official name, English name
         ("lens", "Lens", "FR", 1, "Arrondissement de Lens", "Lens (district)"),
         ("agen", "Agen", "FR", 2, "Arrondissement d'Agen", None),
-        ("dax", "Dax", "FR", 3, "Arrondissement de Dax", None),
+        (
+            "dax",
+            "Dax",
+            "FR",
+            3,
+            "Arrondissement de Dax",
+            "''DAX",
+        ),  # "'DAX", which Nominatim reads as "Dax"
         ("nice", "Nice", "FR", 4, None, "Nice"),
         ("albi", "Albi", "FR", 5, None, "Albi and around"),
         ("rural", "Rural", "FR", 6, None, None),  # only a hamlet has its name
@@ -688,6 +695,7 @@ def test_nominatim_names_a_district_as_its_country_does_if_a_town_in_it_has_its_
         assert found["lens", kind]["name"] == "Arrondissement de Lens"
         assert "name:en" not in found["lens", kind]  # "Lens (district)" is found as "Lens" too
         assert found["agen", kind]["name"] == "Arrondissement d'Agen"
+        assert "name:en" not in found["dax", kind]
         assert found["nice", kind] == {"name": "Arrondissement de Nice"}
         # As its vowel asks, and what is not the town's name stays.
         assert found["albi", kind] == {
