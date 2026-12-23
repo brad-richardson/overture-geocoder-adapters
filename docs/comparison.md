@@ -183,12 +183,51 @@ France was built and imported into Nominatim once more, with every fix made for
 - **The other 2 are the Eiffel Tower.** For "tour eiffel" Nominatim can put a bus stop of that name near
   Nantes first. To it they are equally important, as neither build has Wikipedia's ranking.
 
-**A city that shares its name with its arrondissement is not found first.** The checks hardly show this, so
+### Cities and their arrondissements
+
+**A city that shares its name with its arrondissement was not found first.** The checks hardly show this, so
 we searched for all 307 arrondissements that have a town of the same name inside. For 292, "Toulouse" or
-"Ajaccio" gives the middle of the arrondissement, more than 2 km from the town and typically 10 km. The first
-build does the same, **and so does the one from OpenStreetMap**, also for 292. The town is in
-the answers, second for 285 of the 307 and never below fifth. Without Wikipedia's ranking, Nominatim puts the larger area first. We have not tried whether that
-data would change it.
+"Ajaccio" gave the middle of the arrondissement, more than 2 km from the town and typically 10 km. The first
+build did the same, **and so does the one from OpenStreetMap**, also for 292: without Wikipedia's ranking,
+Nominatim puts the larger area first.
+
+**The rule.** A district with exactly the name of a town in it is now called what its country calls it:
+"Arrondissement de Toulouse". There is no list of words. The name is the district's own official one in
+Overture, or else the form that at least 3 others of that kind in the country have, if at least 80% agree. The
+plain name is not kept beside it, as Nominatim counts every name of a place in full. "Toulouse" still finds
+the arrondissement as part of its name, after the city.
+
+Tried on the imported database, by renaming the 306 districts the rule applies to and taking the old name off
+their streets. No full import has it yet.
+
+| France | As imported | With the rule |
+|---|---|---|
+| "Toulouse" gives the town first, of 305 | 1 | 297 |
+| "arrondissement de Toulouse" gives it first | 14 | 305 |
+| "arrondissement Toulouse", without "de" | 0 | 1; the town for 292 |
+| Checks passed, of 8,994 | 5,662 (63.0%) | 5,701 (63.4%) |
+| Without the 135 at fault, of 8,859 | 5,642 (63.7%) | 5,681 (64.1%) |
+
+- **39 checks got better and none worse:** 8 cities (Toulouse, Tours, Aix-en-Provence) and 31 streets
+  in a city. "10 Rue François Chénieux Limoges" gave that street in Nexon, a small
+  town in the arrondissement.
+- **The 8 towns still not first:** another place of that name comes first, not the district. For "Vienne" and
+  "Mayenne" it is the département, for "Clermont" a village.
+- **305, not 307:** counted only where the town has an area of its own in Overture.
+
+How far it reaches elsewhere, from Overture's divisions alone, without an import:
+
+| Districts | All | With the name of a town in them | Renamed | The town's own area, left | No agreed form, left |
+|---|---|---|---|---|---|
+| France, arrondissements | 320 | 307 | 306 | 0 | 1 |
+| Italy, provinces | 109 | 94 | 87 | 0 | 7 |
+| Spain, provinces | 50 | 34 | 34 | 0 | 0 |
+| Germany, districts | 399 | 110 | 5 | 102 | 3 |
+
+In Germany nothing is guessed, because "Landkreis" and "Kreisfreie Stadt" are both common.
+
+Nominatim's optional Wikipedia ranking was not tried: we found no licence stated for that data, only for the
+scripts that make it.
 
 ## Germany
 
