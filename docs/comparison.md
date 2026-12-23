@@ -144,11 +144,11 @@ The score went down by 53: 86 checks got worse and 33 better. Of the 86, 53 are 
 Pelias. So the last row leaves out every check of these two kinds, whoever passes it: 105 that expect
 a town that is no commune of that name today, and all 30 that expect Dunkerque.
 
-| Checks passed | Overture → Nominatim | OSM → Nominatim | Overture → Pelias, now |
-|---|---|---|---|
-| All 8,994 | 5,619 (62.5%) | 4,113 (45.7%) | 6,107 (67.9%) |
-| Without the 53 above: 8,941 | 5,602 (62.7%) | 4,096 (45.8%) | 6,107 (68.3%) |
-| Without all 135 of both kinds: 8,859 | 5,599 (63.2%) | 4,094 (46.2%) | 6,105 (68.9%) |
+| Checks passed | Overture → Nominatim, first | [now](#nominatim-rebuilt-france) | OSM → Nominatim | Overture → Pelias, now |
+|---|---|---|---|---|
+| All 8,994 | 5,619 (62.5%) | 5,662 (63.0%) | 4,113 (45.7%) | 6,107 (67.9%) |
+| Without the 53 above: 8,941 | 5,602 (62.7%) | 5,645 (63.1%) | 4,096 (45.8%) | 6,107 (68.3%) |
+| Without all 135 of both kinds: 8,859 | 5,599 (63.2%) | 5,642 (63.7%) | 4,094 (46.2%) | 6,105 (68.9%) |
 
 Each gains between half a point and one point, and the order stays the same. The former communes cost all
 three alike: of those 105 checks, OpenStreetMap passes 1, and Overture 2 in either engine. The
@@ -159,6 +159,36 @@ faults, such as wrong postcodes, are still in these counts (see
 Of the 33 better, many are ties too, so those that moved either way say little. The others include
 streets found by their new postcode ("Rue du Sénéchal 59163 Condé-sur-l'Escaut") and "Parigi",
 which now finds Paris by its Italian name.
+
+### Nominatim rebuilt, France
+
+France was built and imported into Nominatim once more, with every fix made for
+[Germany](#nominatim-after-both-fixes), including the two rules for names.
+
+| | Overture → Nominatim, first | now | OSM → Nominatim |
+|---|---|---|---|
+| Checks passed, the same 8,994 | 5,619 (62.5%) | 5,662 (63.0%) | 4,113 (45.7%) |
+| Import | 2 h 31 min | 3 h 42 min, beside other work | 2 h 9 min |
+| Database | 76 GB | 79 GB, 83 GB at its peak | 106 GB |
+| Peak memory, including file cache | 26.8 GiB | 36.4 GiB | 10.7 GiB |
+
+78 checks got better and 35 worse.
+
+- **Most of the gain is towns, because they now have a postcode.** "Royan" gave the right town before,
+  but without the 17200 that the check asks for. `test_admin` went from 33 failures to 12, user input from
+  100 to 94, and "everything else" from 84 to 77: 34 of the 43.
+- **Addresses did not change:** 1,661 failures before, 1,659 now.
+- **Of the 35 worse, 27 are ties:** the same address or street in another town, often with the same postcode.
+  5 give the right street but not the house, and 1 has the district in the street's name.
+- **The other 2 are the Eiffel Tower.** For "tour eiffel" Nominatim can put a bus stop of that name near
+  Nantes first. To it they are equally important, as neither build has Wikipedia's ranking.
+
+**A city that shares its name with its arrondissement is not found first.** The checks hardly show this, so
+we searched for all 307 arrondissements that have a town of the same name inside. For 292, "Toulouse" or
+"Ajaccio" gives the middle of the arrondissement, more than 2 km from the town and typically 10 km. The first
+build does the same, **and so does the one from OpenStreetMap**, also for 292. The town is in
+the answers, second for 285 of the 307 and never below fifth. Without Wikipedia's ranking, Nominatim puts the larger area first. We have not tried whether that
+data would change it.
 
 ## Germany
 
