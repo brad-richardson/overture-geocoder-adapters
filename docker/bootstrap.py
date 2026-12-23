@@ -29,7 +29,7 @@ CREATE TABLE place_interpolation (osm_id BIGINT NOT NULL, type TEXT NOT NULL, ad
     nodes BIGINT[] NOT NULL, geometry GEOMETRY(LineString, 4326) NOT NULL);
 CREATE TABLE place_associated_street (relation_id BIGINT NOT NULL, member_type TEXT NOT NULL,
     member_id BIGINT NOT NULL, member_role TEXT NOT NULL);
--- osm2pgsql bookkeeping that Nominatim's triggers query. Always empty here.
+-- osm2pgsql bookkeeping that Nominatim's triggers query. Empty but for LABELS below.
 CREATE TABLE planet_osm_ways (id BIGINT PRIMARY KEY, nodes BIGINT[] NOT NULL, tags JSONB);
 CREATE TABLE planet_osm_rels (id BIGINT PRIMARY KEY, members JSONB NOT NULL, tags JSONB);
 -- Without this, Nominatim expects the older layout of the two tables above and fails on the first
@@ -42,6 +42,20 @@ LOAD = """
 CREATE TEMP TABLE staging (osm_type TEXT, osm_id BIGINT, class TEXT, type TEXT, name JSONB,
     admin_level SMALLINT, address JSONB, extratags JSONB, geometry TEXT);
 COPY staging FROM STDIN (FORMAT csv, HEADER);
+"""
+
+# An area and the point of the same record have the same id. Named as the area's label, as in OSM,
+# that point is the one Nominatim joins to it. Otherwise it takes any point inside with the same
+# wikidata id or a like name: one of several, by chance.
+LABELS = """
+CREATE TEMP TABLE labelled ON COMMIT DROP AS
+    SELECT DISTINCT osm_id FROM staging WHERE class IN ('boundary', 'place') AND type <> 'house';
+ANALYZE labelled;
+DELETE FROM planet_osm_rels USING labelled WHERE id = osm_id;
+INSERT INTO planet_osm_rels
+    SELECT DISTINCT r.osm_id, jsonb_build_array(jsonb_build_object('type', 'N', 'ref', r.osm_id, 'role', 'label'))
+    FROM labelled JOIN place r USING (osm_id) JOIN place n USING (osm_id)
+    WHERE r.osm_type = 'R' AND r.class = 'boundary' AND n.osm_type = 'N' AND n.class = 'place';
 """
 
 HSTORE = "(SELECT hstore(array_agg(key), array_agg(value)) FROM jsonb_each_text({}))"
@@ -69,6 +83,7 @@ def copy_into_place(cur, path: str) -> int:
                    ST_SetSRID(geometry::geometry, 4326)
             FROM staging"""
     )
+    cur.execute(LABELS)
     cur.execute("DROP TABLE staging")
     return count
 

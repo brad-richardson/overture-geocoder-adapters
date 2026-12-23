@@ -42,6 +42,18 @@ FROM (VALUES
 -- Two names Nominatim takes for one: Udine's province is "'Udine" in Catalan, with a stray quote.
 CREATE OR REPLACE MACRO plain_name(s) AS
     trim(regexp_replace(lower(strip_accents(s)), '[[:punct:][:space:]’]+', ' ', 'g'));
+CREATE OR REPLACE MACRO words_of(s) AS string_split(plain_name(s), ' ');
+
+-- A district with the name, the Wikidata id and the area of a town in it is that town, recorded
+-- twice: Paris is a county and a locality. Nominatim would put the district first, as the larger
+-- kind, so only the town is kept. (An area lent to a town point is that town's own, and stays.)
+CREATE OR REPLACE TABLE town_twice AS
+SELECT DISTINCT d.id
+FROM geo_division d JOIN division_shape s USING (id) JOIN geo_division t
+  ON t.names['name'] = d.names['name'] AND t.wikidata = d.wikidata AND t.country = d.country
+WHERE d.subtype IN ('macrocounty', 'county', 'localadmin') AND d.is_area AND NOT s.lent
+  AND t.subtype = 'locality' AND t.is_area AND ST_Intersects(d.geometry, t.label_point)
+  AND ST_Area(t.geometry) BETWEEN 0.95 * ST_Area(d.geometry) AND 1.05 * ST_Area(d.geometry);
 
 -- A district with exactly the name of a town in it: 307 of France's 320 arrondissements, such as
 -- "Toulouse". Nominatim ranks the larger of two equal names first, so the city was never the
@@ -52,6 +64,10 @@ CREATE OR REPLACE MACRO plain_name(s) AS
 -- the local one: from the district's own official name, or else from those of the
 -- country's other districts of that kind, if at least 3 have one and they agree. In Germany they
 -- do not, as "Landkreis" and "Kreisfreie Stadt" are both common, so nothing is guessed there.
+-- The own name may bend the short one, as "Provincia dell'Aquila" does "L'Aquila", but has to
+-- start with a word that is not in it, unlike "Weiden i.d.OPf.". Where two languages are official
+-- all names have a language, so there one of those counts if it starts as others in the country do:
+-- "Provincia di Oristano", not the Sardinian "Provìntzia de Aristanis".
 CREATE OR REPLACE MACRO starts_with_vowel(s) AS regexp_matches(lower(strip_accents(s)), '^[aeiouy]');
 
 CREATE OR REPLACE TABLE district_name AS
@@ -71,10 +87,26 @@ form AS (
     WHERE ends_with(value, name) AND regexp_matches(left(value, length(value) - length(name)), '\w.*[\s''’]$')
     QUALIFY row_number() OVER (PARTITION BY id ORDER BY choice, value) = 1
 ),
+first_word AS (
+    SELECT country, subtype, string_split(words, ' ')[1] AS word, count(DISTINCT id) AS n
+    FROM form GROUP BY country, subtype, word HAVING n >= 3
+),
+own AS (
+    SELECT id, value
+    FROM (SELECT id, country, subtype, name, 1 AS choice, unnest(string_split(names['official_name'], ';')) AS value
+          FROM district
+          UNION ALL
+          SELECT id, country, subtype, name, 2, unnest(string_split(e.value, ';'))
+          FROM (SELECT *, unnest(map_entries(names)) AS e FROM district) WHERE starts_with(e.key, 'official_name:')) o
+    WHERE NOT list_contains(words_of(name), words_of(value)[1])
+      AND list_has_any(list_filter(words_of(name), lambda w: length(w) > 2), words_of(value))
+      AND (choice = 1 OR EXISTS (FROM first_word f WHERE f.country = o.country AND f.subtype = o.subtype
+                                 AND f.word = string_split(o.value, ' ')[1]))
+    QUALIFY row_number() OVER (PARTITION BY id ORDER BY choice, value) = 1
+),
 word AS (
-    SELECT * FROM (SELECT country, subtype, string_split(words, ' ')[1] AS word, count(DISTINCT id) AS n
-                   FROM form GROUP BY country, subtype, word)
-    QUALIFY n >= 3 AND n >= 0.8 * sum(n) OVER (PARTITION BY country, subtype)
+    SELECT f.* FROM first_word f
+    WHERE n >= 0.8 * (SELECT count(DISTINCT id) FROM form a WHERE a.country = f.country AND a.subtype = f.subtype)
 ),
 usual AS (
     -- "d'" before a vowel in French: the form most used for names that begin alike.
@@ -94,10 +126,10 @@ shared AS (
     GROUP BY d.id
 ),
 called AS (
-    SELECT s.*, coalesce(
+    SELECT s.*, coalesce((SELECT o.value FROM own o WHERE o.id = s.id), coalesce(
         (SELECT f.words FROM form f WHERE f.id = s.id),
         (SELECT any_value(u.words ORDER BY u.vowel = starts_with_vowel(s.name) DESC, u.n DESC) FROM usual u
-         WHERE u.country = s.country AND u.subtype = s.subtype)) || s.name AS new_name
+         WHERE u.country = s.country AND u.subtype = s.subtype)) || s.name) AS new_name
     FROM shared s
 )
 SELECT id, new_name, clean(map_concat(
@@ -106,7 +138,7 @@ SELECT id, new_name, clean(map_concat(
                    list_transform(town_names, lambda t: plain_name(t)),
                    plain_name(regexp_replace(v, '\s*\([^()]+\)\s*$', '')))), ';')})),
            MAP {'name': new_name})) AS names
-FROM called WHERE NOT list_contains(town_names, new_name);  -- also drops null
+FROM called WHERE new_name IS NOT NULL;
 
 CREATE OR REPLACE TABLE nominatim_raw AS
 WITH district_word AS (
@@ -143,6 +175,7 @@ division_kind AS (
            tp.postcode AS town_postcode
     FROM geo_division d JOIN division_shape s USING (id) LEFT JOIN geo_town_postcode tp USING (id)
          LEFT JOIN renamed r USING (id) LEFT JOIN district_name n USING (id)
+    WHERE d.id NOT IN (FROM town_twice)
 ),
 division AS (
     SELECT CASE WHEN is_area THEN 'R' ELSE 'N' END AS osm_type, d.id, source, 'division' AS feature_type,

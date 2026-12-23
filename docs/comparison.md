@@ -228,7 +228,8 @@ at its peak.
   area on the map, with points 2 km apart. No other French district shares an id with its town.
 - **The same chance costs a few towns their label.** Where a quarter has the id of its town, the town can be
   joined to the quarter's point. "3 Chemin des Combes 70400" in Héricourt then names no town. 7 towns and
-  villages are joined like this in the third import, and about as many in the second. Not fixed yet.
+  villages are joined like this in the third import, and about as many in the second. Fixed since,
+  [below](#areas-and-their-points).
 - **305, not 307:** counted only where the town has an area of its own in Overture.
 
 How far it reaches elsewhere, from Overture's divisions alone, without an import:
@@ -253,10 +254,43 @@ The first run gave 86: Udine's province is also called "'Udine" in Catalan, with
 did not see as the town's name. It now ignores punctuation, accents and capitals. In France that takes one Occitan
 spelling from each of 3 arrondissements and changes nothing else, so France was not imported again.
 
+**Since then the rule also reads a district's own official name when it bends the short one** ("Provincia
+dell'Aquila") or, where two languages are official, when it only comes with a language ("Provincia di Oristano").
+With that, all 94 Italian towns come first, and all 94 official names give the province. In Germany it renames
+Görlitz too, in Spain it corrects "Provincia de A Coruña" to "Provincia da Coruña", and in France it changes nothing.
+
 In Germany nothing is guessed, because "Landkreis" and "Kreisfreie Stadt" are both common.
 
 Nominatim's optional Wikipedia ranking was not tried: we found no licence stated for that data, only for the
 scripts that make it.
+
+### Areas and their points
+
+Nominatim joins an area to a point in it: first by Wikidata id, then by name. Where a quarter has its town's
+id, or two hamlets have like names, it took one of them by chance. Before both it looks for the point the area
+names as its label, as OpenStreetMap's areas do, and the loader now fills that in. **No guessing is needed:** area
+and point come from the same Overture record. The area of a town that
+Overture has only as a point ([Germany](#germany)) has none of its own and is still joined by id.
+
+**Paris was in the way of itself.** Overture has it as a county and as a town, with the same name, id and area.
+Such a district is the town recorded twice, and is now left out. In France, Germany, Italy and Spain that is
+Paris and Bremen. The price: an address in Paris no longer names a county. "Bremen" can still give the state.
+
+Tried on a part of France: all its divisions, and the streets and addresses of Paris with its surroundings and
+of Haute-Saône, 1.75 million records, imported before and after.
+
+| | Before | After |
+|---|---|---|
+| Areas joined to the point of another record | 116 | 0 |
+| "Paris" gives | the département | the city |
+| "3 Chemin des Combes 70400" names its town, Héricourt | no | yes |
+| "Toulouse" gives the town first, of 305 | 296 | 297 |
+| Checks passed, of 1,754 for Île-de-France and Franche-Comté | 400 | 402 |
+
+Most of these checks fail in both, as the extract lacks businesses and much of the two regions. 4 changed:
+Héricourt's address, and 3 ties. An update keeps the points right too: a town removed from Italy's database
+and added again was joined to its own point. A database imported before this has to be imported again to
+gain from it.
 
 ## Germany
 
