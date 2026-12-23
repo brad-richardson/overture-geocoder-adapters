@@ -19,15 +19,15 @@ These are public test searches written by others, not by us
 
 | Searches answered as expected | Overture in Nominatim | OpenStreetMap in Nominatim | Overture in Pelias |
 |---|---|---|---|
-| Germany, 408 | 75% (77% with the latest changes¹) | 73% | 67% |
-| France, 8,994 | 62% | 46% | 68% |
-| France, without 135 unfair searches² | 63% | 46% | 69% |
+| Germany, 408 | 75% (77% in a trial of the latest changes¹) | 73% | 67% |
+| France, 8,994 | 63% | 46% | 68% |
+| France, without 135 unfair searches² | 64% | 46% | 69% |
 
-¹ Tried on the loaded database, not yet in a full import.<br>
+¹ 314 of 408, against 305 before. Tried on the loaded database; Germany has had no full import with them.<br>
 ² 105 expect a village that has since merged into another, and 30 expect the French "Dunkerque" without
 asking for French. They are left out for all three.
 
-**These are not "63% of addresses are found".** The tests are deliberately hard, and some cannot be passed by
+**These are not "64% of addresses are found".** The tests are deliberately hard, and some cannot be passed by
 anyone: about a quarter of the French address searches that failed in a sample have a mistake in the test
 itself. In Germany most of the tests are towns and stations, and the difference between 75% and 73% could
 be chance. OpenStreetMap does better there on house numbers and regions, Overture on stations and towns.
@@ -44,6 +44,8 @@ If you search for an address exactly as Overture writes it, both engines find it
 | **A town without a postcode** | Everywhere: Overture's towns have none. We add one if nearly all addresses in the town share it | Pelias never shows one when you search for the town alone. Big cities have several, so they get none | Search for an address or the postcode itself |
 | **An address without a postcode** | Germany, where only 21% of Overture's addresses have one. Italy, Japan, Chile, Colombia, New Zealand, Serbia and Taiwan have none | Most addresses there | Nominatim fills in the nearest one it knows, which can be wrong |
 | **A city's point is away from its centre** | German cities in Nominatim | 5 of 82 cities: four by 1 to 2.5 km, and Bremen by 11 km, as the middle of the state | – |
+| **A large city's name gives the district around it** | French cities in Nominatim: "Toulouse" and "Ajaccio" give the arrondissement of that name. The same Nominatim with OpenStreetMap does this too | 292 of the 307 cities and towns that share their name with their arrondissement; the point is typically 10 km off | Ask for five results: the city was always among them, mostly second. Nominatim's optional Wikipedia ranking might help; we have not tried it |
+| **Something obscure before something famous** | Nominatim: "tour eiffel" can give a bus stop near Nantes | Names that several places share | Add the town |
 | **A station under another name** | German stations in Pelias | You get the right station, but called "Dortmund Hbf" or "Berlin Südkreuz". The right one comes first for 353 of 400 random stations | Compare places, not names |
 | **The wrong station** | Pelias, for some names: "Frankfurt (Main) Süd", "Hamm (Westfalen)". In Nominatim, a station listed a second time in the wrong city: "Köln Hauptbahnhof" gives Hamburg | 47 of the same 400 in Pelias | – |
 | **The town next door** | A street and number that several towns have, searched with only a postcode they share | Common in rural France | Add the town's name |

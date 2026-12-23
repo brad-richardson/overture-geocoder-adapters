@@ -180,9 +180,9 @@ What it took, with 8 threads on a 20-core, 62 GB machine shared with other work:
 | Overture data | 46 MB, 1 min | 5.1 GB, 11 min | 4.9 GB, 6 to 9 min |
 | **Nominatim:** build | 6 s, 0.8 GB of memory | 7 to 9 min, 12 to 17 GB | 10 to 25 min, 13 to 25 GB |
 | Build folder | 0.1 GB | 17 GB | 15 GB |
-| Import | 2 min 20 s | 2 h 31 min | 2 h 40 min to 4 h 25 min |
-| Peak memory of the import | 0.8 GiB | 26.8 GiB | 26 to 45 GiB |
-| Database | 1.5 GB | 76 GB | 75 GB, 78 GB at its peak |
+| Import | 2 min 20 s | 2 h 31 min to 3 h 42 min | 2 h 40 min to 4 h 25 min |
+| Peak memory of the import | 0.8 GiB | 27 to 36 GiB | 26 to 45 GiB |
+| Database | 1.5 GB | 76 to 79 GB, 83 GB at its peak | 75 GB, 78 GB at its peak |
 | **Pelias:** build | 8 s, 1.1 GB | 11 to 22 min, 13 GB | 16 to 40 min, 12 to 14 GB |
 | Build folder | 0.3 GB | 22 GB | 21 GB |
 | Import | 1 min | 35 to 47 min | 29 to 49 min |
