@@ -144,11 +144,11 @@ The score went down by 53: 86 checks got worse and 33 better. Of the 86, 53 are 
 Pelias. So the last row leaves out every check of these two kinds, whoever passes it: 105 that expect
 a town that is no commune of that name today, and all 30 that expect Dunkerque.
 
-| Checks passed | Overture → Nominatim, first | [now](#nominatim-rebuilt-france) | OSM → Nominatim | Overture → Pelias, now |
+| Checks passed | Overture → Nominatim, first | [now](#cities-and-their-arrondissements) | OSM → Nominatim | Overture → Pelias, now |
 |---|---|---|---|---|
-| All 8,994 | 5,619 (62.5%) | 5,662 (63.0%) | 4,113 (45.7%) | 6,107 (67.9%) |
-| Without the 53 above: 8,941 | 5,602 (62.7%) | 5,645 (63.1%) | 4,096 (45.8%) | 6,107 (68.3%) |
-| Without all 135 of both kinds: 8,859 | 5,599 (63.2%) | 5,642 (63.7%) | 4,094 (46.2%) | 6,105 (68.9%) |
+| All 8,994 | 5,619 (62.5%) | 5,708 (63.5%) | 4,113 (45.7%) | 6,107 (67.9%) |
+| Without the 53 above: 8,941 | 5,602 (62.7%) | 5,691 (63.7%) | 4,096 (45.8%) | 6,107 (68.3%) |
+| Without all 135 of both kinds: 8,859 | 5,599 (63.2%) | 5,688 (64.2%) | 4,094 (46.2%) | 6,105 (68.9%) |
 
 Each gains between half a point and one point, and the order stays the same. The former communes cost all
 three alike: of those 105 checks, OpenStreetMap passes 1, and Overture 2 in either engine. The
@@ -162,10 +162,11 @@ which now finds Paris by its Italian name.
 
 ### Nominatim rebuilt, France
 
-France was built and imported into Nominatim once more, with every fix made for
-[Germany](#nominatim-after-both-fixes), including the two rules for names.
+France was built and imported into Nominatim a second time, with every fix made for
+[Germany](#nominatim-after-both-fixes), including the two rules for names. A
+[third import](#cities-and-their-arrondissements) adds one more rule.
 
-| | Overture → Nominatim, first | now | OSM → Nominatim |
+| | Overture → Nominatim, first | second | OSM → Nominatim |
 |---|---|---|---|
 | Checks passed, the same 8,994 | 5,619 (62.5%) | 5,662 (63.0%) | 4,113 (45.7%) |
 | Import | 2 h 31 min | 3 h 42 min, beside other work | 2 h 9 min |
@@ -183,12 +184,79 @@ France was built and imported into Nominatim once more, with every fix made for
 - **The other 2 are the Eiffel Tower.** For "tour eiffel" Nominatim can put a bus stop of that name near
   Nantes first. To it they are equally important, as neither build has Wikipedia's ranking.
 
-**A city that shares its name with its arrondissement is not found first.** The checks hardly show this, so
+### Cities and their arrondissements
+
+**A city that shares its name with its arrondissement was not found first.** The checks hardly show this, so
 we searched for all 307 arrondissements that have a town of the same name inside. For 292, "Toulouse" or
-"Ajaccio" gives the middle of the arrondissement, more than 2 km from the town and typically 10 km. The first
-build does the same, **and so does the one from OpenStreetMap**, also for 292. The town is in
-the answers, second for 285 of the 307 and never below fifth. Without Wikipedia's ranking, Nominatim puts the larger area first. We have not tried whether that
-data would change it.
+"Ajaccio" gave the middle of the arrondissement, more than 2 km from the town and typically 10 km. The first
+build did the same, **and so does the one from OpenStreetMap**, also for 292: without Wikipedia's ranking,
+Nominatim puts the larger area first.
+
+**The rule.** A district with exactly the name of a town in it is now called what its country calls it:
+"Arrondissement de Toulouse". There is no list of words. The name is the district's own official one in
+Overture, or else the form that at least 3 others of that kind in the country have, if at least 80% agree. The
+plain name is not kept beside it, as Nominatim counts every name of a place in full. "Toulouse" still finds
+the arrondissement as part of its name, after the city.
+
+Tried first on the second import's database, by renaming the 306 districts the rule applies to and taking the
+old name off their streets. Then France was imported a third time, with the rule in the build.
+
+| France | Second import | Trial | Third import, with the rule |
+|---|---|---|---|
+| "Toulouse" gives the town first, of 305 | 1 | 297 | 296 |
+| "arrondissement de Toulouse" gives it first | 14 | 305 | 305 |
+| "arrondissement Toulouse", without "de" | 0 | 1; the town for 292 | 2; the town for 291 |
+| Checks passed, of 8,994 | 5,662 (63.0%) | 5,701 (63.4%) | 5,708 (63.5%) |
+| Without the 135 at fault, of 8,859 | 5,642 (63.7%) | 5,681 (64.1%) | 5,688 (64.2%) |
+| Searches that timed out | 0 | 0 | 0 |
+
+The third import took 5 h 13 min with 8 cores and at most 32 GB, beside other work. The database is 78 GB, 82 GB
+at its peak.
+
+- **In the trial 39 checks got better and none worse, and all 39 pass in the third import too:** 8 cities (Toulouse, Tours, Aix-en-Provence) and 31 streets
+  in a city. "10 Rue François Chénieux Limoges" gave that street in Nexon, a small
+  town in the arrondissement.
+- **The third import against the trial: 32 better, 25 worse, none of it from the rule.** 52 are ties: the same
+  number and street in another town, or another piece of the same street, too far from the expected point. 2 more
+  have no good answer in either ("31 Metz" has no street). 1 building was put on the next street, 14 m away
+  rather than 13. 1 house stands on a street that two towns share. The last is Héricourt, below.
+- **The 9 towns still not first:** another place of that name comes first, not the arrondissement. For "Paris",
+  "Vienne" and "Mayenne" it is the département, for "Clermont" a village.
+- **"Paris" is by chance.** The city and the département have the same Wikidata id, and Nominatim uses that id to
+  join an area to its point. In the second import it joined them crosswise, which gave the city the rank of the
+  département and put it first. In the third, each got its own, and the larger one comes first. Both are the same
+  area on the map, with points 2 km apart. No other French district shares an id with its town.
+- **The same chance costs a few towns their label.** Where a quarter has the id of its town, the town can be
+  joined to the quarter's point. "3 Chemin des Combes 70400" in Héricourt then names no town. 7 towns and
+  villages are joined like this in the third import, and about as many in the second. Not fixed yet.
+- **305, not 307:** counted only where the town has an area of its own in Overture.
+
+How far it reaches elsewhere, from Overture's divisions alone, without an import:
+
+| Districts | All | With the name of a town in them | Renamed | The town's own area, left | No agreed form, left |
+|---|---|---|---|---|---|
+| France, arrondissements | 320 | 307 | 306 | 0 | 1 |
+| Italy, provinces | 109 | 94 | 87 | 0 | 7 |
+| Spain, provinces | 50 | 34 | 34 | 0 | 0 |
+| Germany, districts | 399 | 110 | 5 | 102 | 3 |
+
+**Tried on searches in Italy.** All Italian divisions, 128,536 records and no streets, were imported with the
+rule and without it, and we searched for the 94 provinces that share their name with a town.
+
+| Italy | Without the rule | With it |
+|---|---|---|
+| "Perugia" gives the town first, of the 87 renamed | 0 | 87 |
+| The same, of the 7 not renamed, such as "La Spezia" | 0 | 0 |
+| "Provincia di Perugia", its official name, gives the province first, of 87 | 87 | 87 |
+
+The first run gave 86: Udine's province is also called "'Udine" in Catalan, with a stray quote, which the rule
+did not see as the town's name. It now ignores punctuation, accents and capitals. In France that takes one Occitan
+spelling from each of 3 arrondissements and changes nothing else, so France was not imported again.
+
+In Germany nothing is guessed, because "Landkreis" and "Kreisfreie Stadt" are both common.
+
+Nominatim's optional Wikipedia ranking was not tried: we found no licence stated for that data, only for the
+scripts that make it.
 
 ## Germany
 

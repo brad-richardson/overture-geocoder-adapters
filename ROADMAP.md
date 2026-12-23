@@ -14,8 +14,9 @@ What we would improve next, in rough order. This is a prototype: nothing here is
    France and Germany are done ([docs/comparison.md](docs/comparison.md)): Overture leads on French
    addresses, and the two are about level in Germany (305 and 298 of 408, from 238 before the
    town centre and city fixes, and 314 in a trial of two later name rules). In France, Nominatim
-   went from 5,619 to 5,662 of 8,994 with all of them.
-   Open: 292 French cities give the arrondissement of the same name first.
+   went from 5,619 to 5,662 of 8,994 with all of them, and to 5,708 with a rule for the 292 cities
+   that gave the arrondissement of the same name first. Next: Germany's full import with all rules, and
+   places that share a Wikidata id with their town, such as Paris and its département.
 3. **Big cities in Pelias.** In Germany most cities are a town point whose area is a county or
    region with the same wikidata id, and hundreds of their districts are typed as towns. So Pelias
    gave Köln's addresses the town "Innenstadt". The adapter now
