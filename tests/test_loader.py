@@ -652,7 +652,17 @@ def test_nominatim_names_a_district_as_its_country_does_if_a_town_in_it_has_its_
         ("e", "Ee", "DE", 11, "Kreisfreie Stadt Ee", None),
         ("f", "Ff", "DE", 12, None, None),  # the words in Germany do not agree
         ("g", "Gg", "IT", 13, None, None),  # none known in Italy
-        ("h", "Hh", "IT", 14, "Free City Hh", None),  # the town is called that too
+        ("h", "Hh", "IT", 14, "Free City Hh", None),  # the town is called that too, by mistake
+        ("spezia", "La Spezia", "IT", 15, "Provincia della Spezia", None),
+        (
+            "weiden",
+            "Weiden in der Pfalz",
+            "IT",
+            16,
+            "Weiden i.d.Pf.",
+            None,
+        ),  # only short for the name
+        ("quimper", "Kemper/Quimper", "FR", 17, None, None),  # official names only with a language
     ]
     rows = ", ".join(
         f"""('{i}', '{n}', '{c}', {x}, {"NULL" if o is None else "'" + o.replace("'", "''") + "'"},
@@ -664,7 +674,9 @@ def test_nominatim_names_a_district_as_its_country_does_if_a_town_in_it_has_its_
             {{'primary': name,
             'common': CASE WHEN english IS NOT NULL THEN MAP {{'en': english}} END, 'rules': CASE WHEN official
             IS NOT NULL THEN [{{'variant': 'official', 'language': NULL, 'value': official, 'between': NULL}},
-                {{'variant': 'official', 'language': 'pl', 'value': 'Arrondissement ' || name, 'between': NULL}}] END
+                {{'variant': 'official', 'language': 'pl', 'value': 'Arrondissement ' || name, 'between': NULL}}]
+            WHEN id = 'quimper' THEN [{{'variant': 'official', 'language': 'br', 'value': 'Arondisamant Kemper', 'between': NULL}},
+                {{'variant': 'official', 'language': 'fr', 'value': 'Arrondissement de Quimper', 'between': NULL}}] END
             }} AS names, ST_Point(x + 0.5, 45.5) AS geometry FROM t
         UNION ALL SELECT id || '-town', 'locality', CASE id WHEN 'rural' THEN 'hamlet' ELSE 'town' END, country, id || '-town',
             {{'primary': name, 'common': MAP {{'en': name}}, 'rules': CASE id WHEN 'h' THEN [{{'variant': 'official',
@@ -706,9 +718,33 @@ def test_nominatim_names_a_district_as_its_country_does_if_a_town_in_it_has_its_
         # A district's own official name is known, whatever the others are called.
         assert found["a", kind]["name"] == "Landkreis Aa"
         assert found["f", kind]["name"] == "Ff" and found["g", kind]["name"] == "Gg"
-        assert found["h", kind]["name"] == "Hh"
+        assert found["h", kind]["name"] == "Free City Hh"
+        assert found["spezia", kind]["name"] == "Provincia della Spezia"
+        assert found["weiden", kind]["name"] == "Weiden in der Pfalz"
+        assert found["quimper", kind]["name"] == "Arrondissement de Quimper"
     assert found["d", "R"]["name"] == "Dd" and ("d", "N") not in found
     assert found["nice-town", "N"]["name"] == "Nice"
+
+
+def test_nominatim_keeps_only_the_town_of_a_district_that_is_the_same_place(tmp_path, con):
+    # Paris is a county and a locality with the same name, id and area.
+    write(con, tmp_path / "d.parquet", """SELECT id, subtype, CASE subtype WHEN 'locality' THEN 'city' END AS class,
+        {'primary': name} AS names, wikidata, 'FR' AS country, ST_Point(x + 0.5, 45.5) AS geometry, x, w
+        FROM (VALUES ('paris', 'locality', 'Paris', 'Q90', 1, 1.0), ('75', 'county', 'Paris', 'Q90', 1, 1.0),
+            ('mayenne', 'locality', 'Mayenne', 'Q1', 3, 0.6), ('53', 'county', 'Mayenne', 'Q1', 3, 1.0),
+            ('metz', 'locality', 'Metz', 'Q2', 5, 1.0), ('57', 'county', 'Metz', 'Q3', 5, 1.0))
+        t(id, subtype, name, wikidata, x, w)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, subtype, names, country,
+        ST_MakeEnvelope(x, 45, x + w, 46) AS geometry FROM '{tmp_path / "d.parquet"}'""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")),
+          tmp_path / "out")  # fmt: skip
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        read = list(csv.DictReader(f))
+    areas = {json.loads(r["extratags"])["overture:id"] for r in read if r["osm_type"] == "R"}
+    assert areas == {"paris", "mayenne", "53", "metz", "57"}
+    # The loader names an area's own point as its label by their common number.
+    number = {(json.loads(r["extratags"])["overture:id"], r["osm_type"]): r["osm_id"] for r in read}
+    assert all(number[i, "N"] == number[i, "R"] for i in areas)
 
 
 def test_a_town_gets_the_postcode_its_addresses_use(tmp_path, con):

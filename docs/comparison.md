@@ -146,9 +146,9 @@ a town that is no commune of that name today, and all 30 that expect Dunkerque.
 
 | Checks passed | Overture → Nominatim, first | [now](#cities-and-their-arrondissements) | OSM → Nominatim | Overture → Pelias, now |
 |---|---|---|---|---|
-| All 8,994 | 5,619 (62.5%) | 5,708 (63.5%) | 4,113 (45.7%) | 6,107 (67.9%) |
-| Without the 53 above: 8,941 | 5,602 (62.7%) | 5,691 (63.7%) | 4,096 (45.8%) | 6,107 (68.3%) |
-| Without all 135 of both kinds: 8,859 | 5,599 (63.2%) | 5,688 (64.2%) | 4,094 (46.2%) | 6,105 (68.9%) |
+| All 8,994 | 5,619 (62.5%) | 5,705 (63.4%) | 4,113 (45.7%) | 6,107 (67.9%) |
+| Without the 53 above: 8,941 | 5,602 (62.7%) | 5,688 (63.6%) | 4,096 (45.8%) | 6,107 (68.3%) |
+| Without all 135 of both kinds: 8,859 | 5,599 (63.2%) | 5,685 (64.2%) | 4,094 (46.2%) | 6,105 (68.9%) |
 
 Each gains between half a point and one point, and the order stays the same. The former communes cost all
 three alike: of those 105 checks, OpenStreetMap passes 1, and Overture 2 in either engine. The
@@ -164,7 +164,7 @@ which now finds Paris by its Italian name.
 
 France was built and imported into Nominatim a second time, with every fix made for
 [Germany](#nominatim-after-both-fixes), including the two rules for names. A
-[third import](#cities-and-their-arrondissements) adds one more rule.
+[third import](#cities-and-their-arrondissements) adds one more rule, and a [fourth](#areas-and-their-points) has all of them.
 
 | | Overture → Nominatim, first | second | OSM → Nominatim |
 |---|---|---|---|
@@ -220,7 +220,7 @@ at its peak.
   number and street in another town, or another piece of the same street, too far from the expected point. 2 more
   have no good answer in either ("31 Metz" has no street). 1 building was put on the next street, 14 m away
   rather than 13. 1 house stands on a street that two towns share. The last is Héricourt, below.
-- **The 9 towns still not first:** another place of that name comes first, not the arrondissement. For "Paris",
+- **The 9 towns not first in the third import:** another place of that name comes first, not the arrondissement. For "Paris",
   "Vienne" and "Mayenne" it is the département, for "Clermont" a village.
 - **"Paris" is by chance.** The city and the département have the same Wikidata id, and Nominatim uses that id to
   join an area to its point. In the second import it joined them crosswise, which gave the city the rank of the
@@ -228,7 +228,8 @@ at its peak.
   area on the map, with points 2 km apart. No other French district shares an id with its town.
 - **The same chance costs a few towns their label.** Where a quarter has the id of its town, the town can be
   joined to the quarter's point. "3 Chemin des Combes 70400" in Héricourt then names no town. 7 towns and
-  villages are joined like this in the third import, and about as many in the second. Not fixed yet.
+  villages are joined like this in the third import, and about as many in the second. Both are fixed in the
+  fourth import, [below](#areas-and-their-points).
 - **305, not 307:** counted only where the town has an area of its own in Overture.
 
 How far it reaches elsewhere, from Overture's divisions alone, without an import:
@@ -251,12 +252,68 @@ rule and without it, and we searched for the 94 provinces that share their name 
 
 The first run gave 86: Udine's province is also called "'Udine" in Catalan, with a stray quote, which the rule
 did not see as the town's name. It now ignores punctuation, accents and capitals. In France that takes one Occitan
-spelling from each of 3 arrondissements and changes nothing else, so France was not imported again.
+spelling from each of 3 arrondissements and changes nothing else.
+
+**Since then the rule also reads a district's own official name when it bends the short one** ("Provincia
+dell'Aquila") or, where two languages are official, when it only comes with a language ("Provincia di Oristano").
+With that, all 94 Italian towns come first, and all 94 official names give the province. In Germany it renames
+Görlitz too, in Spain it corrects "Provincia de A Coruña" to "Provincia da Coruña", and in France it changes nothing.
 
 In Germany nothing is guessed, because "Landkreis" and "Kreisfreie Stadt" are both common.
 
 Nominatim's optional Wikipedia ranking was not tried: we found no licence stated for that data, only for the
 scripts that make it.
+
+### Areas and their points
+
+Nominatim joins an area to a point in it: first by Wikidata id, then by name. Where a quarter has its town's
+id, or two hamlets have like names, it took one of them by chance. Before both it looks for the point the area
+names as its label, as OpenStreetMap's areas do, and the loader now fills that in. **No guessing is needed:** area
+and point come from the same Overture record. The area of a town that
+Overture has only as a point ([Germany](#germany)) has none of its own and is still joined by id.
+
+**Paris was in the way of itself.** Overture has it as a county and as a town, with the same name, id and area.
+Such a district is the town recorded twice, and is now left out. In France, Germany, Italy and Spain that is
+Paris and Bremen. The price: an address in Paris no longer names a county. "Bremen" can still give the state.
+
+Tried first on a part of France: all its divisions, and the streets and addresses of Paris with its surroundings and
+of Haute-Saône, 1.75 million records, imported before and after.
+
+| | Before | After |
+|---|---|---|
+| Areas joined to the point of another record | 116 | 0 |
+| "Paris" gives | the département | the city |
+| "3 Chemin des Combes 70400" names its town, Héricourt | no | yes |
+| "Toulouse" gives the town first, of 305 | 296 | 297 |
+| Checks passed, of 1,754 for Île-de-France and Franche-Comté | 400 | 402 |
+
+Most of these checks fail in both, as the extract lacks businesses and much of the two regions. 4 changed:
+Héricourt's address, and 3 ties.
+
+**Then all of France was imported a fourth time, with every rule on this page.**
+
+| France | Third import | Fourth import |
+|---|---|---|
+| Areas joined to the point of another record | about 137 | 0 |
+| "Paris" gives | the département | the city |
+| "Toulouse" gives the town first, of 305 | 296 | 297 |
+| "arrondissement de Toulouse" gives it first | 305 | 305 |
+| Checks passed, of 8,994 | 5,708 (63.5%) | 5,705 (63.4%) |
+| Without the 135 at fault, of 8,859 | 5,688 (64.2%) | 5,685 (64.2%) |
+
+- **The checks are level.** 24 got better and 27 worse. Héricourt's address is the one gain from the rules. The
+  other 50 are ties, which fall differently at each import: the same number and street in another town, or
+  another piece of the same street.
+- **8 towns are still not first:** Clermont, Langon, Le Vigan, Mayenne, Moulins, Prades, Torcy and Vienne.
+- **970 areas are joined to a town's point on purpose:** the town has no area of its own in Overture.
+- **Import:** 4 h 50 min with 8 cores and at most 32 GB, beside other work. The database is 78 GB.
+- **The checks took 26 min, and 24 min when repeated,** as the database does not fit in 32 GB of memory and is
+  read from disk both times. In the repeat 3 searches timed out within a minute, beside other work. Those 3 checks
+  had passed before, and passed again when their region was run once more. All other results were the same.
+
+An update keeps the points right too: a town removed from Italy's database
+and added again was joined to its own point. A database imported before this has to be imported again to
+gain from it.
 
 ## Germany
 
