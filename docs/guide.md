@@ -154,6 +154,10 @@ uv run python examples/fetch.py DE
 The config `data/de.toml` stays. `diff` needs one folder per engine, as above. Keep the newest build folder for
 the next update; the older one can go.
 
+Comparing two builds of Germany took 4 minutes with `--memory 8GB`, and 44 seconds with 24 GB and 8 threads. If you add
+OpenStreetMap addresses, the first comparison with a build from before December 25, 2026 also lists many house numbers
+that moved by less than a hair's breadth, from a rounding error that is now fixed: 66,911 in Germany. They do no harm.
+
 **Nominatim** restarts for a few seconds to mount the diff, then applies it while answering searches, as it
 does with OpenStreetMap changes:
 
