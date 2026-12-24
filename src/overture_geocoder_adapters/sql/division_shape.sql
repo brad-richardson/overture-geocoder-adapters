@@ -13,9 +13,11 @@ CREATE OR REPLACE MACRO subtype_rank(s) AS list_position(
 --   A few German cities have another wikidata id than their area (Fürth, Würzburg). They are
 --   matched by name: a German district named just like a city is that city, as the rural one
 --   around it is "Landkreis Fürth". Elsewhere a county can share its town's name (Cork).
--- - City districts are typed as towns too (Köln's "Innenstadt"). A town whose point lies in a
---   city's area is taken as a borough of it, so the city stays the town. Only cities: a
---   German Verbandsgemeinde is typed as a town as well, and its villages are real towns.
+-- - City districts are typed as towns too (Köln's "Innenstadt"). A town whose point, or most of
+--   whose area, lies in a city's area is taken as a borough of it, so the city stays the town.
+--   The point alone is not enough: Bremen-Mitte includes a port 50 km away, and its point is
+--   there. Only cities: a German Verbandsgemeinde is typed as a town as well, and its villages
+--   are real towns.
 -- lent marks an area that such a town point takes as its own, so that a geocoder linking a
 -- boundary to its town's point can use that town's point rather than the area's own.
 -- lent_to is the class of the town when only the name matched.
@@ -49,8 +51,10 @@ town AS (
 part AS (
     SELECT DISTINCT s.id
     FROM town s JOIN town city
-      ON city.id <> s.id AND city.area > s.area AND ST_Intersects(city.geometry, s.label_point)
-    WHERE city.class = 'city' OR city.area_subtype IN ('county', 'region')
+      ON city.id <> s.id AND city.area > s.area AND ST_Intersects(city.geometry, s.geometry)
+    WHERE (city.class = 'city' OR city.area_subtype IN ('county', 'region'))
+      AND (ST_Intersects(city.geometry, s.label_point)
+           OR ST_Area(ST_Intersection(city.geometry, s.geometry)) > 0.5 * s.area)
 )
 SELECT s.id, CASE WHEN p.id IS NOT NULL THEN 'borough' ELSE s.subtype END AS subtype, s.is_area, s.geometry,
        s.id IN (SELECT area_id FROM borrowed) AS lent,
