@@ -582,6 +582,32 @@ def test_nominatim_links_a_city_to_its_county_and_makes_districts_suburbs(tmp_pa
     ]
 
 
+def test_a_town_mostly_inside_a_city_is_part_of_it_wherever_its_point_is(tmp_path, con):
+    # Bremen-Mitte includes a port 50 km away, and its point is there. Its neighbour Weyhe only
+    # overlaps the city's edge, and Hafen, mostly outside, has its point in the city.
+    def box(*corners):
+        x0, y0, x1, y1 = corners
+        return f"(({x0} {y0}, {x1} {y0}, {x1} {y1}, {x0} {y1}, {x0} {y0}))"
+
+    write(con, tmp_path / "d.parquet", """SELECT id, 'locality' AS subtype, class, {'primary': name} AS names,
+        'DE' AS country, ST_Point(x, y) AS geometry FROM (VALUES
+        ('c', 'city', 'Bremen', 8.81, 53.08), ('m', NULL, 'Bremen-Mitte', 8.55, 53.57),
+        ('w', NULL, 'Weyhe', 8.85, 52.97), ('h', NULL, 'Hafen', 8.71, 53.15))
+        t(id, class, name, x, y)""")  # fmt: skip
+    write(con, tmp_path / "da.parquet", f"""SELECT id || '-area' AS id, id AS division_id, 'locality' AS subtype,
+        {{'primary': id}} AS names, ST_GeomFromText('MULTIPOLYGON(' || shape || ')') AS geometry FROM (VALUES
+        ('c', '{box(8.7, 53.0, 8.9, 53.2)}'),
+        ('m', '{box(8.78, 53.06, 8.84, 53.1)}, {box(8.54, 53.56, 8.56, 53.58)}'),
+        ('w', '{box(8.8, 52.94, 8.9, 53.01)}'),
+        ('h', '{box(8.6, 53.1, 8.72, 53.18)}')) t(id, shape)""")  # fmt: skip
+    build(config(tmp_path, ("m", "division", "d.parquet"), ("m", "division_area", "da.parquet")),
+          tmp_path / "out")  # fmt: skip
+    with open(tmp_path / "out" / "place.csv", newline="") as f:
+        kinds = {json.loads(r["extratags"])["overture:id"]: r["type"]
+                 for r in csv.DictReader(f) if r["osm_type"] == "N"}  # fmt: skip
+    assert kinds == {"c": "city", "m": "suburb", "w": "village", "h": "suburb"}
+
+
 def test_nominatim_gives_a_district_no_name_that_is_only_its_city(tmp_path, con):
     # Nominatim indexes "Augsburg (district)" as "Augsburg" too, as good a match as the city.
     square = "ST_GeomFromText('POLYGON((10 48, 11 48, 11 49, 10 49, 10 48))')"

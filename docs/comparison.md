@@ -274,8 +274,9 @@ Overture has only as a point ([Germany](#germany)) has none of its own and is st
 
 **Paris was in the way of itself.** Overture has it as a county and as a town, with the same name, id and area.
 Such a district is the town recorded twice, and is now left out. In France, Germany, Italy and Spain that is
-Paris and Bremen. The price: an address in Paris no longer names a county, and streets in the middle of Bremen
-[name the wrong city](#germany-with-every-rule). "Bremen" still gives the state.
+Paris and Bremen, and in the Netherlands 71 of 342 municipalities. The price: an address in Paris no longer names
+a county. In Bremen it brought out [another fault](#bremen-mitte-is-part-of-bremen), since mended. "Bremen" still
+gives the state.
 
 Tried first on a part of France: all its divisions, and the streets and addresses of Paris with its surroundings and
 of Haute-Saône, 1.75 million records, imported before and after.
@@ -440,7 +441,7 @@ database in which the two rules were tried.
   borough Bremen-Mitte as a village, unlike the city's other four, so Nominatim takes both for a town, and
   without the county the borough can win. Of 500 streets in all of Bremen 33 now name it as their city, and all
   of 500 in the borough itself; of 500 house numbers in all of Bremen none, and of 500 in the borough 5. Bremen's
-  is the only district that is left out in Germany. This is not mended yet.
+  is the only district that is left out in Germany. [Mended since](#bremen-mitte-is-part-of-bremen).
 - **"Bremen" still gives the state,** 11 km from the city's centre, as do "Bremen, Deutschland" and "Freie
   Hansestadt Bremen". State and city are different records, and the larger comes first. "Berlin", "Hamburg" and
   "Bremerhaven" give the city.
@@ -449,6 +450,31 @@ database in which the two rules were tried.
   them by name, as town and area have different Wikidata ids.
 - **Import:** 4 h 35 min with 8 cores and at most 32 GB, of which it used up to 24, beside other work. The
   database is 79 GB. The checks ran twice with the same result, and no search timed out.
+
+### Bremen-Mitte is part of Bremen
+
+A town inside a city's area is taken as a part of the city, but only its point was looked at. Bremen-Mitte
+includes port land in Bremerhaven, 50 km away, and its point is there. So it stayed a town. Now a town is also
+part of a city if more than half of its area is in the city's; for Bremen-Mitte that is 78%.
+
+Bremen, Bremerhaven and their surroundings, 480,000 records, were imported with the old rule, with Bremen's county
+kept, and with the new rule. How many of up to 500 name "Bremen-Mitte" as their city:
+
+| | Old rule | County kept | New rule |
+|---|---|---|---|
+| Streets in all of Bremen | 33 | 33 | 0 |
+| Streets in Bremen-Mitte, without the port | 500 | 500 | 0 |
+| House numbers there | 2 | 2 | 0 |
+| Businesses and other places there | 22 | 22 | 0 |
+| The check for "Bremen Hauptbahnhof" | fails | fails | passes |
+
+- **The port land in Bremerhaven now mostly names no city:** 74 of its 77 streets and 28 of 100 house numbers. They
+  named "Bremen-Mitte" before. It belongs to the city of Bremen, but the city's area in Overture leaves it out.
+- **Nothing else changes.** All divisions of Germany, France, the Netherlands and Austria were built with the old
+  and the new rule, and Bremen-Mitte is the only one that differs. The next nearest is at 47%, a place beside
+  Paderborn.
+- **An update is enough.** The database with the old rule was updated with the difference between the two builds, 2
+  records, in 10 seconds, and then gave the same answers as the new import. No full import of Germany has it yet.
 
 ### Pelias after the fixes
 
