@@ -1,7 +1,7 @@
 # Fetch first: uv run python examples/fetch.py GB
 # Overture has no addresses for the UK. To add OpenStreetMap's, download
 # https://download.geofabrik.de/europe/united-kingdom-latest.osm.pbf into data/gb/ and
-# uncomment the last source. The output then falls under OSM's licence (ODbL).
+# uncomment the last source. Those addresses come under the ODbL: see docs/licenses.md.
 [places]
 min_confidence = 0.3
 

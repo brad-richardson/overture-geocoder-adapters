@@ -39,7 +39,7 @@ If you search for an address exactly as Overture writes it, both engines find it
 
 | What you may see | Where | How often | What helps |
 |---|---|---|---|
-| **No house numbers at all** | Countries without addresses in Overture: the UK, Ireland, Sweden, Turkey, India, South Korea, Indonesia and most others. 41 countries and territories have them. In Germany, Bavaria has none | Every address there | [Add OpenStreetMap's addresses](../README.md#addresses-from-openstreetmap-where-overture-has-none). The result then falls under OpenStreetMap's licence |
+| **No house numbers at all** | Countries without addresses in Overture: the UK, Ireland, Sweden, Turkey, India, South Korea, Indonesia and most others. 41 countries and territories have them. In Germany, Bavaria has none | Every address there | [Add OpenStreetMap's addresses](guide.md#addresses-from-openstreetmap-where-overture-has-none) |
 | **UK postcodes work, addresses don't** | UK. Postcodes come from the businesses that use them | A postcode finds the right spot for 77% (Nominatim) to 94% (Pelias), a business's street address for 26% to 45% | As above: Nominatim then finds 62% of those street addresses |
 | **A town without a postcode** | Everywhere: Overture's towns have none. We add one if nearly all addresses in the town share it | Pelias never shows one when you search for the town alone. Big cities have several, so they get none | Search for an address or the postcode itself |
 | **An address without a postcode** | Germany, where only 21% of Overture's addresses have one. Italy, Japan, Chile, Colombia, New Zealand, Serbia and Taiwan have none | Most addresses there | Nominatim fills in the nearest one it knows, which can be wrong |
@@ -55,15 +55,17 @@ If you search for an address exactly as Overture writes it, both engines find it
 | **Nothing after a typo or half a word** | Nominatim | Always | Pelias completes half-typed names. [Photon](../README.md#photon-for-search-as-you-type), beside Nominatim, does that and forgives typos |
 | **No flat numbers** | Both engines | Always: a flat gives the building's address | – |
 | **"pharmacy in Vaduz" finds only places called "Pharmacy"** | Pelias | Free-text search | Filter by category, or use Nominatim |
-| **The wrong credit line** | Nominatim always says "© OpenStreetMap contributors" | Every answer | Show [Overture's attribution](https://docs.overturemaps.org/attribution/) yourself |
+| **An incomplete credit line** | Nominatim always says "© OpenStreetMap contributors". That is due, but Overture and the address sources are missing | Every answer | Show [the full credit](licenses.md#the-credit-to-show) yourself |
 
 ## Before you rely on it
 
+- **License:** most of Overture's themes contain OpenStreetMap data under the ODbL. A public geocoder must credit it,
+  and sharing the database has conditions. See [licenses and credit](licenses.md).
 - **Size:** Germany and France are the largest countries tried. The whole world has not been.
 - **Machine:** a small country runs on a laptop. For Germany plan on 64 GB of memory, 150 GB of fast disk per
-  engine and half a day; [what it took](../README.md#a-large-country).
+  engine and half a day; [what it took](guide.md#a-large-country).
 - **New data:** Overture publishes about once a month. Nominatim and Pelias can take only the changes
-  ([how](../README.md#updating-to-a-new-release)).
+  ([how](guide.md#updating-to-a-new-release)).
 - **Other countries** can need a setting or two. In Andorra or Slovenia, for example, the towns are what
   Overture calls regions; `fetch.py` sees that and writes the setting. Even so, Nominatim gives "Andorra la
   Vella" 1.8 km from its centre. Search for a few towns you know before you trust the rest.
