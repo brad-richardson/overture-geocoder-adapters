@@ -45,7 +45,7 @@ If you search for an address exactly as Overture writes it, both engines find it
 | **An address without a postcode** | Germany, where only 21% of Overture's addresses have one. Italy, Japan, Chile, Colombia, New Zealand, Serbia and Taiwan have none | Most addresses there | Nominatim fills in the nearest one it knows, which can be wrong |
 | **A city's point is away from its centre** | German cities in Nominatim | 5 of 82 cities: four by 1 to 2.5 km, and Bremen by 11 km, as the middle of the state | – |
 | **A city's name gives another place of that name** | French towns in Nominatim, such as "Clermont" or "Vienne". Most cities used to give the district around them; that is fixed | 8 of 305 towns that share their name with their district; 304 before | Add the département |
-| **The city is called "Bremen-Mitte"** | Streets, and some businesses, in the middle of Bremen, in Nominatim | All 500 streets we tried there; of 500 house numbers there, 5 | – |
+| **No city in the address** | The port of Bremen in Bremerhaven, in Nominatim | 74 of 77 streets there, 28 of 100 house numbers | – |
 | **Something obscure before something famous** | Nominatim: "tour eiffel" can give a bus stop near Nantes | Names that several places share | Add the town |
 | **A station under another name** | German stations in Pelias | You get the right station, but called "Dortmund Hbf" or "Berlin Südkreuz". The right one comes first for 353 of 400 random stations | Compare places, not names |
 | **The wrong station** | Pelias, for some names: "Frankfurt (Main) Süd", "Hamm (Westfalen)". In Nominatim, a station listed a second time in the wrong city: "Köln Hauptbahnhof" gives Hamburg | 47 of the same 400 in Pelias | – |

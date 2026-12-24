@@ -17,8 +17,8 @@ What we would improve next, in rough order. This is a prototype: nothing here is
    went from 5,619 to 5,662 of 8,994 with all of them, and to 5,705 with a rule for the 292 cities
    that gave the arrondissement of the same name first. Areas are now joined to
    their own points, and Paris is no longer hidden by its département; full imports of France
-   and Germany have all of these rules. Open: streets in the middle of Bremen now name "Bremen-Mitte" as their
-   city ([docs/comparison.md](docs/comparison.md#germany-with-every-rule)).
+   and Germany have all of these rules. Streets in the middle of Bremen named "Bremen-Mitte" as their
+   city; [that is mended](docs/comparison.md#bremen-mitte-is-part-of-bremen), but not yet in a full import.
 3. **Big cities in Pelias.** In Germany most cities are a town point whose area is a county or
    region with the same wikidata id, and hundreds of their districts are typed as towns. So Pelias
    gave Köln's addresses the town "Innenstadt". The adapter now
