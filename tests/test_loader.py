@@ -492,7 +492,25 @@ def test_osm_addresses_fill_cells_other_sources_leave_empty(tmp_path, con):
     assert found["w20"]["place"] == 'Quay "Road"'
     assert found["r30"]["place"] == "Castle Street"
     assert summary["openstreetmap/address dropped as covered"] == 1
-    assert "ODbL" in summary["licence"]
+    assert "ODbL" in summary["license"]
+
+
+@pytest.mark.parametrize(
+    "extra, noted",
+    [
+        ("[{'dataset': 'meta'}, {'dataset': 'OpenStreetMap'}] AS sources", True),
+        ("""'[{"dataset": "OpenStreetMap"}]' AS sources""", True),  # json from a database
+        ("[{'dataset': 'meta'}] AS sources", False),
+        ("NULL AS sources", False),
+        ("'mine' AS remark", False),
+    ],
+)
+def test_license_note_when_the_data_names_openstreetmap(tmp_path, con, extra, noted):
+    write(con, tmp_path / "own.parquet", PLACE.format(id="a", name="Own"))
+    write(con, tmp_path / "p.parquet", f"SELECT *, {extra} FROM ({PLACE.format(id='b', name='B')})")
+    cfg = config(tmp_path, ("mine", "place", "own.parquet"), ("other", "place", "p.parquet"))
+    summary = build(cfg, tmp_path / "out")
+    assert ("OpenStreetMap contributors" in summary.get("license", "")) == noted
 
 
 def test_osm_needs_an_address_source(tmp_path):

@@ -236,6 +236,23 @@ def _drop_covered(con, ftype: str, sources: list[dict]) -> None:
         )
 
 
+def _has_osm(con, sources: list[dict], base: Path) -> bool:
+    """Whether any source holds OpenStreetMap data, by Overture's own `sources` column.
+
+    Stops at the first record found. A source without that column cannot be checked.
+    """
+    if any("osm" in src for src in sources):
+        return True
+    for src in sources:
+        rel = _relation(src, base)
+        if any(r[0] == "sources" for r in con.execute(f"DESCRIBE SELECT * FROM {rel}").fetchall()):
+            # As text, because databases may keep the column as json(b).
+            found = f"SELECT 1 FROM {rel} WHERE sources::VARCHAR LIKE '%OpenStreetMap%' LIMIT 1"
+            if con.execute(found).fetchone():
+                return True
+    return False
+
+
 def _assign_ids(con) -> int:
     """Add integer ids, rehashing the rare collisions. Returns the number rehashed."""
     con.execute(
@@ -308,10 +325,11 @@ def _run(con, config: dict, config_path: Path, out: Path, target: str) -> dict:
     for name, ftype, kept, dropped in con.execute("SELECT * FROM fill_report").fetchall():
         summary[f"{name}/{ftype} kept where no other source has any"] = kept
         summary[f"{name}/{ftype} dropped as covered"] = dropped
-    if any("osm" in s for s in sources):
-        summary["licence"] = (
-            "includes OpenStreetMap data: credit © OpenStreetMap contributors, and the database"
-            " falls under the ODbL (openstreetmap.org/copyright)"
+    if _has_osm(con, sources, config_path.parent):
+        summary["license"] = (
+            "includes OpenStreetMap data, which is under the ODbL. Credit © OpenStreetMap contributors"
+            " and your other sources, such as Overture. Before sharing the database, see"
+            " docs/licenses.md"
         )
     return summary
 
