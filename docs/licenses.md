@@ -58,6 +58,9 @@ So **every normal build contains OpenStreetMap data**, even if you never add an 
 for [missing addresses](guide.md#addresses-from-openstreetmap-where-overture-has-none), the addresses come under the
 ODbL as well.
 
+The build prints a license note when it finds OpenStreetMap named in the data's own `sources` column, or when you add an
+OpenStreetMap file. It cannot tell if your copy of the data leaves that column out.
+
 Of the addresses, Overture says: "All carry permissive open licenses. Some have special terms or require attribution."
 For example, Luxembourg is CC0, France is Licence Ouverte 2.0, Austria is CC BY 4.0, and Germany differs by state.
 Look up every country you load.
