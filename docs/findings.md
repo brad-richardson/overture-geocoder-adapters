@@ -10,7 +10,7 @@ Each item is something this prototype ran into with 5.3.3.
 | Table setup is tied to the osm2pgsql step | Call internal setup functions from `docker/bootstrap.py` | A way to set up the database without an OSM file |
 | `place` is internal and changes (a `categories` column is on the development branch) | Pin to 5.3 and refuse other versions | A documented, versioned input format |
 | Ids must be integers with type N, W or R | Hash string ids to 53 bits; return the original in `extratags` | String external ids in results and `/lookup` |
-| Responses always say "Data © OpenStreetMap contributors" | Nothing. **It is wrong for this data** | Configurable attribution |
+| Responses always say "Data © OpenStreetMap contributors" | Nothing. **It is incomplete for this data:** Overture and the address sources are missing | Configurable attribution |
 | Importance comes from Wikipedia or a default | Overture confidence and population are stored but do not affect ranking | Accept an importance value per record |
 
 The insert trigger has an `osm_type = 'X'` branch for external records, but nothing else uses it,

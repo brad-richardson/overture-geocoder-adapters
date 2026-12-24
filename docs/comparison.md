@@ -261,7 +261,7 @@ Görlitz too, in Spain it corrects "Provincia de A Coruña" to "Provincia da Cor
 
 In Germany nothing is guessed, because "Landkreis" and "Kreisfreie Stadt" are both common.
 
-Nominatim's optional Wikipedia ranking was not tried: we found no licence stated for that data, only for the
+Nominatim's optional Wikipedia ranking was not tried: we found no license stated for that data, only for the
 scripts that make it.
 
 ### Areas and their points

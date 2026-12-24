@@ -86,7 +86,7 @@ Details in [findings.md](findings.md).
 |---|---|---|
 | No documented input format for external data; ids must be OSM-style integers | Nominatim | The adapter pins to 5.3 and hashes ids |
 | Updates never delete a place | Photon | 1.3.0 and the current code check that a document exists, then delete the next one (`Updater.deleteSubset`). In Liechtenstein, 72 of 94 named places removed in an update were still found. Until it is fixed, import Photon again after an update |
-| Attribution always says "© OpenStreetMap contributors" | Nominatim | Wrong for this data |
+| Attribution always says "© OpenStreetMap contributors" | Nominatim | Incomplete: Overture and the address sources are missing |
 | Ranking only from Wikipedia | Nominatim | Overture's confidence and population are unused |
 | Category search finds one category at a time | Nominatim | "restaurant in Utrecht" may return only Turkish restaurants |
 | Free-text search ignores categories | Pelias | "pharmacy in Vaduz" finds places named "Pharmacy"; callers must pass the category id |

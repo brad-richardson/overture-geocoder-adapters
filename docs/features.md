@@ -12,7 +12,7 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 
 | Feature | Nominatim | Pelias | Photon | In Overture today | Missing, and why |
 |---|---|---|---|---|---|
-| Addresses: number, street, town | Yes | Yes | Yes | Partial: 41 countries | The UK, India, South Korea, Sweden, Ireland, Turkey, Indonesia and Bavaria have no addresses. OpenStreetMap's can fill the gaps as an option, which puts the output under the ODbL |
+| Addresses: number, street, town | Yes | Yes | Yes | Partial: 41 countries | The UK, India, South Korea, Sweden, Ireland, Turkey, Indonesia and Bavaria have no addresses. OpenStreetMap's can fill the gaps as an option |
 | Addresses without a street ("Vlky 99") | Yes | Yes | Yes | Yes | |
 | Postcodes | Yes, derived | Yes, derived | Not tested | Partial: on addresses only, and many countries have none | Overture has no postcode areas or points, so they are derived from the addresses or places that use them |
 | Flat or unit numbers | No | No | No | Yes (`unit`) | The geocoders: Nominatim has no unit field, and Pelias's CSV importer drops it |
@@ -46,7 +46,7 @@ What the adapters support today with stock Nominatim 5.3.3, Pelias and Photon 1.
 | Your own data merged with Overture's | Yes | Yes | Yes | n/a | |
 | Original ids in results | Partial | Yes | Yes | Yes (GERS ids) | Nominatim returns them in `extratags`, but `/lookup` needs its own integer ids. `id_map.parquet` maps them |
 | Ranking by importance | No | Yes | No | Partial: confidence, population, Wikidata | Nominatim ranks by Wikipedia links it does not have here. Photon uses Nominatim's ranking |
-| Correct attribution in responses | No | Not tested | Not tested | n/a | Nominatim always says "Data © OpenStreetMap contributors" |
+| Complete attribution in responses | No | Not tested | Not tested | n/a | Nominatim always says "Data © OpenStreetMap contributors", without Overture and the address sources. See [licenses.md](licenses.md#the-credit-to-show) |
 | Updates without a full re-import | Yes | Yes | Partial | Yes: stable GERS ids and a changelog with each release | `diff` compares two builds, so it works for any source. Photon 1.3.0 never deletes in an update |
 | Larger areas | Partial | Partial | Partial | Yes | The largest runs are Germany and France (Nominatim and Pelias; France is 33.2M Pelias records). Photon has been run on Liechtenstein, Slovakia and Tokyo. A planet has not been tried |
 
