@@ -495,6 +495,24 @@ def test_osm_addresses_fill_cells_other_sources_leave_empty(tmp_path, con):
     assert "ODbL" in summary["licence"]
 
 
+def test_osm_building_points_do_not_depend_on_the_order_of_rows(tmp_path, con):
+    """Points are averaged as whole numbers of 1e-7 degrees: decimals add up differently each time."""
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(
+        f'[[source]]\nname = "o"\ntype = "address"\nosm = "{DATA / "addresses.osm.pbf"}"\n'
+    )
+    build(cfg, tmp_path / "out")
+    found = rows(tmp_path / "out")
+    nodes = {
+        "w20": ([-2.2, -2.199, -2.199, -2.2, -2.2], [50.6, 50.6, 50.601, 50.601, 50.6]),
+        "r30": ([-2.1, -2.098, -2.098, -2.1, -2.1], [50.5, 50.5, 50.502, 50.502, 50.5]),
+    }
+    for id, axes in nodes.items():
+        exact = tuple(sum(round(v * 1e7) for v in axis) / len(axis) / 1e7 for axis in axes)
+        point = "SELECT ST_X(g), ST_Y(g) FROM (SELECT ST_GeomFromHEXWKB(?) AS g)"
+        assert con.execute(point, [found[id]["geometry"]]).fetchone() == exact
+
+
 def test_osm_needs_an_address_source(tmp_path):
     cfg = tmp_path / "config.toml"
     cfg.write_text('[[source]]\nname = "o"\ntype = "place"\nosm = "x.osm"\n')

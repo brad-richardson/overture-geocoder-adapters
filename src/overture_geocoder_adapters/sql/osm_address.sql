@@ -22,7 +22,10 @@ outline AS (
     WHERE m.type = 'way' AND m.role IN ('outer', '')
 ),
 placed AS (
-    SELECT o.owner, avg(n.lon) AS x, avg(n.lat) AS y
+    -- Averaged as whole numbers, in OSM's own precision. Adding up decimals gives another last digit
+    -- in another order, and the order of rows differs from build to build.
+    SELECT o.owner, avg(round(n.lon * 1e7)::BIGINT) / 1e7 AS x,
+           avg(round(n.lat * 1e7)::BIGINT) / 1e7 AS y
     FROM outline o JOIN ST_ReadOSM({path}) n ON n.kind = 'node' AND n.id = o.node
     GROUP BY o.owner
 ),
@@ -51,4 +54,4 @@ FROM numbered,
      unnest(list_transform(numbers, lambda x, i: {'number': x, 'i': i})) AS u(n)
 QUALIFY row_number() OVER (
     PARTITION BY lower(n.number), lower(street), floor(x / 0.001), floor(y / 0.001)
-    ORDER BY osm_id[1] = 'n', osm_id) = 1
+    ORDER BY osm_id[1] = 'n', osm_id, n.i) = 1

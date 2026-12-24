@@ -23,6 +23,10 @@ TARGETS = {
     "pelias": ("pelias.csv", ["source", "layer", "id"], ["wof.extract"]),
 }
 
+# The longest record we read, in bytes: the outline of a large country. DuckDB otherwise takes 16
+# times this for each buffer, and has several per thread: Germany ran out of memory at 12 GB.
+LINE = 100_000_000
+
 
 def _quote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
@@ -46,7 +50,7 @@ def diff(old: Path, new: Path, out: Path, memory: str = "12GB") -> dict:
         for alias, folder in (("old", old), ("new", new)):
             con.execute(
                 f"""CREATE TABLE {alias} AS FROM read_csv({_quote(str(folder / name))},
-                    header = true, all_varchar = true, max_line_size = 100000000)"""
+                    header = true, all_varchar = true, max_line_size = {LINE}, buffer_size = {LINE})"""
             )
         keys = ", ".join(key)
         # A record whose key is new is added, otherwise changed: both are written in full.

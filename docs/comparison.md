@@ -473,8 +473,15 @@ kept, and with the new rule. How many of up to 500 name "Bremen-Mitte" as their 
 - **Nothing else changes.** All divisions of Germany, France, the Netherlands and Austria were built with the old
   and the new rule, and Bremen-Mitte is the only one that differs. The next nearest is at 47%, a place beside
   Paderborn.
-- **An update is enough.** The database with the old rule was updated with the difference between the two builds, 2
-  records, in 10 seconds, and then gave the same answers as the new import. No full import of Germany has it yet.
+- **An update is enough, since a bug in ours was fixed.** The database of all of Germany got the 2 changed records of
+  Bremen-Mitte. At first nothing changed: its area had joined the point that the update was about to delete, and kept
+  its old rank. Once that area was indexed again, none of 500 streets, houses or places named "Bremen-Mitte" as the
+  city, and 312 of the 408 checks passed instead of 310: "Bremen Hauptbahnhof", and "Mühlhausen", which is a tie
+  between towns of that name. `update.sh` now deletes replaced points first. In a test around Bremen with 16 towns
+  changed, 4 kept their old state with the old script and none with the new one.
+- **An update can hide a level of district.** About 40 of 400 parts of cities, mostly in Hannover and Bremen, then
+  showed one district less ("Linden-Mitte, Hannover" without "Linden-Limmer"). The city stayed right. This is not from
+  the 2 records: an update also refreshes Nominatim's postcodes, which made it rank 3,798 areas again.
 
 ### Pelias after the fixes
 

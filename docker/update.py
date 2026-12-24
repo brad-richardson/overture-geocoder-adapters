@@ -27,4 +27,8 @@ with connect(config().get_libpq_dsn()) as conn, conn.cursor() as cur:
     print(f"removing {cur.fetchone()[0]} rows from place")
     print(f"added or changed {copy_into_place(cur, str(changes / 'place.csv'))} rows in place")
     cur.execute("SELECT flush_deleted_places()")
+    # flush_deleted_places only marks records for deletion. A point whose type changed is then there
+    # twice, and an area that is indexed before the old one has gone may join that one and keep its
+    # old rank. So delete them now, as the indexer would: a trigger marks what depended on them.
+    cur.execute("DELETE FROM placex WHERE indexed_status = 100")
     conn.commit()
