@@ -8,6 +8,7 @@ Nominatim's own code is not changed, but these are internal functions.
 
 import os
 import sys
+import time
 from pathlib import Path
 
 from nominatim_db.clicmd.setup import SetupAll
@@ -47,16 +48,25 @@ COPY staging FROM STDIN (FORMAT csv, HEADER);
 # An area and the point of the same record have the same id. Named as the area's label, as in OSM,
 # that point is the one Nominatim joins to it. Otherwise it takes any point inside with the same
 # wikidata id or a like name: one of several, by chance.
-LABELS = """
-CREATE TEMP TABLE labelled ON COMMIT DROP AS
-    SELECT DISTINCT osm_id FROM staging WHERE class IN ('boundary', 'place') AND type <> 'house';
-ANALYZE labelled;
-DELETE FROM planet_osm_rels USING labelled WHERE id = osm_id;
-INSERT INTO planet_osm_rels
-    SELECT DISTINCT r.osm_id, jsonb_build_array(jsonb_build_object('type', 'N', 'ref', r.osm_id, 'role', 'label'))
-    FROM labelled JOIN place r USING (osm_id) JOIN place n USING (osm_id)
-    WHERE r.osm_type = 'R' AND r.class = 'boundary' AND n.osm_type = 'N' AND n.class = 'place';
-"""
+LABELS = [
+    (
+        "areas and points in this load",
+        """CREATE TEMP TABLE labelled ON COMMIT DROP AS
+           SELECT DISTINCT osm_id FROM staging WHERE class IN ('boundary', 'place') AND type <> 'house'""",
+    ),
+    # Postgres makes no statistics of its own before a commit. Without them it takes these rows for a
+    # handful and compares each area with each point: Germany stood still here for five hours.
+    ("statistics", "ANALYZE labelled; ANALYZE place"),
+    ("old labels", "DELETE FROM planet_osm_rels USING labelled WHERE id = osm_id"),
+    (
+        "labels",
+        """INSERT INTO planet_osm_rels
+           SELECT osm_id, jsonb_build_array(jsonb_build_object('type', 'N', 'ref', osm_id, 'role', 'label'))
+           FROM labelled JOIN place p USING (osm_id)
+           WHERE (p.osm_type = 'R' AND p.class = 'boundary') OR (p.osm_type = 'N' AND p.class = 'place')
+           GROUP BY osm_id HAVING count(DISTINCT p.osm_type) = 2""",
+    ),
+]
 
 HSTORE = "(SELECT hstore(array_agg(key), array_agg(value)) FROM jsonb_each_text({}))"
 
@@ -65,6 +75,14 @@ def config() -> Configuration:
     if (NOMINATIM_VERSION.major, NOMINATIM_VERSION.minor) != (5, 3):
         sys.exit(f"written for Nominatim 5.3, found {NOMINATIM_VERSION}: check INPUT_TABLES")
     return Configuration(Path(os.environ["PROJECT_DIR"]))
+
+
+def step(cur, name: str, sql: str) -> None:
+    """Run a statement and say how long it took, so that a slow one shows in the log."""
+    print(f"{name} ...", end=" ", flush=True)
+    start = time.monotonic()
+    cur.execute(sql)
+    print(f"{time.monotonic() - start:.1f} s", flush=True)
 
 
 def copy_into_place(cur, path: str) -> int:
@@ -76,14 +94,17 @@ def copy_into_place(cur, path: str) -> int:
             out.write(chunk)
     cur.execute("SELECT count(*) FROM staging")
     count = cur.fetchone()[0]
-    cur.execute(
+    step(
+        cur,
+        f"{count} rows into place",
         f"""INSERT INTO place
             SELECT osm_type, osm_id, class, type, admin_level, {HSTORE.format("name")},
                    {HSTORE.format("address")}, {HSTORE.format("extratags")},
                    ST_SetSRID(geometry::geometry, 4326)
-            FROM staging"""
+            FROM staging""",
     )
-    cur.execute(LABELS)
+    for name, sql in LABELS:
+        step(cur, name, sql)
     cur.execute("DROP TABLE staging")
     return count
 
