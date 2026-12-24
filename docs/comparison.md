@@ -274,7 +274,8 @@ Overture has only as a point ([Germany](#germany)) has none of its own and is st
 
 **Paris was in the way of itself.** Overture has it as a county and as a town, with the same name, id and area.
 Such a district is the town recorded twice, and is now left out. In France, Germany, Italy and Spain that is
-Paris and Bremen. The price: an address in Paris no longer names a county. "Bremen" can still give the state.
+Paris and Bremen. The price: an address in Paris no longer names a county, and streets in the middle of Bremen
+[name the wrong city](#germany-with-every-rule). "Bremen" still gives the state.
 
 Tried first on a part of France: all its divisions, and the streets and addresses of Paris with its surroundings and
 of Haute-Saône, 1.75 million records, imported before and after.
@@ -406,7 +407,7 @@ Failures by file:
   they were not linked. In Germany they are now matched by name.
 
 These were tried on the imported database, by changing the rows that the new build changes and
-indexing them again. No full import has them yet.
+indexing them again. The [next full import](#germany-with-every-rule) has them.
 
 | Germany, the same 408 | As imported | With the two rules | OSM → Nominatim |
 |---|---|---|---|
@@ -416,6 +417,38 @@ indexing them again. No full import has them yet.
 
 9 checks got better and none worse. Of the 14 cities, the 6 that gave a district are right, and so are
 Erlangen and Würzburg. OpenStreetMap passes 30 checks that this fails, and fails 47 that it passes.
+
+### Germany with every rule
+
+Germany was then imported in full once more, with the two rules above and those for
+[districts](#cities-and-their-arrondissements) and [points](#areas-and-their-points). "Before" is the
+database in which the two rules were tried.
+
+| Germany | Before | Full import, every rule |
+|---|---|---|
+| Checks passed, of 408 | 314 (77%) | 310 (76%) |
+| Areas joined to the point of another record | 323 | 0 |
+| "Görlitz" gives the town first, of 110 that share their name with their district | 101 | 107 |
+| "Innenstadt, Göttingen" gives that part of the city first, of 400 at random | 342 | 361 |
+| A town comes before a village or city part of the same name near it, of 354 | 319 | 321 |
+
+- **Fewer checks pass.** 5 got worse and 1 better. The better one and 4 of the worse are ties, which fall
+  differently at each import: "Göttingen" now gives a village of that name, "Bahnhof Weimar" a station near
+  Kassel, and the stations of Leipzig and Mannheim another record beside the right one.
+- **The fifth is a fault of our rule: "Bremen Hauptbahnhof" is now in the city of "Bremen-Mitte".** Overture has
+  Bremen as a state, a county and a city, and the county is left out as the city recorded twice. It has the
+  borough Bremen-Mitte as a village, unlike the city's other four, so Nominatim takes both for a town, and
+  without the county the borough can win. Of 500 streets in all of Bremen 33 now name it as their city, and all
+  of 500 in the borough itself; of 500 house numbers in all of Bremen none, and of 500 in the borough 5. Bremen's
+  is the only district that is left out in Germany. This is not mended yet.
+- **"Bremen" still gives the state,** 11 km from the city's centre, as do "Bremen, Deutschland" and "Freie
+  Hansestadt Bremen". State and city are different records, and the larger comes first. "Berlin", "Hamburg" and
+  "Bremerhaven" give the city.
+- **3 of the 110 towns are still not first:** Bremen, Remscheid and Neustadt an der Weinstraße.
+- **1,340 areas are joined to a town's point on purpose,** as the town has no area of its own in Overture; 11 of
+  them by name, as town and area have different Wikidata ids.
+- **Import:** 4 h 35 min with 8 cores and at most 32 GB, of which it used up to 24, beside other work. The
+  database is 79 GB. The checks ran twice with the same result, and no search timed out.
 
 ### Pelias after the fixes
 
